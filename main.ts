@@ -1,4 +1,4 @@
-// main.ts — deterministic Node 22 publisher for the static Solstice Atlas entry.
+// main.ts — deterministic Node 22 publisher for the static Stormpost Vael entry.
 import { cpSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
