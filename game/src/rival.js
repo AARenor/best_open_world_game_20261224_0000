@@ -1,18 +1,9 @@
-// The Vulture, a rival scavenger on a glass skiff. It takes one turn every 700 ms — a
-// step, then a thrown shard — so its hunt can be watched, with damage numbers in the air.
+// Vanta takes one observable turn every 700 ms. Damage is deterministic per turn,
+// so a seed and a shot frame always produce the same numbers.
 export const RIVAL_TICK = 0.7;
 
 export function createRival(world) {
-  return {
-    x: world.rivalStart.x,
-    y: world.rivalStart.y,
-    hp: 100,
-    dazed: 0,
-    tick: 0,
-    throwCd: 0,
-    aim: Math.PI,
-    bob: 0,
-  };
+  return { x: world.rivalStart.x, y: world.rivalStart.y, hp: 100, dazed: 0, tick: 0, throwCd: 0, aim: Math.PI, bob: 0 };
 }
 
 export function updateRival(state, dt, world) {
@@ -37,21 +28,21 @@ function takeTurn(state, world) {
   const dy = p.y - r.y;
   const dist = Math.hypot(dx, dy) || 1;
   r.aim = Math.atan2(dy, dx);
-  const step = Math.min(150, dist - 70);
-  if (step > 0) {
-    r.x += (dx / dist) * step;
-    r.y += (dy / dist) * step;
-  }
+  const step = Math.min(state.route === 'risky' ? 104 : 72, Math.max(0, dist - 76));
+  r.x += (dx / dist) * step;
+  r.y += (dy / dist) * step;
   r.bob += 1;
-  if (dist < 300 && r.throwCd <= 0) {
+  state.turn += 1;
+  const range = state.route === 'risky' ? 360 : 275;
+  if (dist < range && r.throwCd <= 0) {
     r.throwCd = 1.4;
-    const dmg = 8 + Math.floor(Math.random() * 7);
+    const dmg = 6 + ((state.turn * 3) % 8);
     p.hp = Math.max(0, p.hp - dmg);
     p.hurtFlash = 0.35;
-    state.numbers.push({ x: p.x, y: p.y - 46, text: '-' + dmg, life: 1.3, max: 1.3, color: '#ff8a8a', vy: -46 });
+    state.numbers.push({ x: p.x, y: p.y - 48, text: '-' + dmg, life: 1.3, max: 1.3, color: '#ff8d7d', vy: -46 });
     if (p.hp <= 0) {
       state.mode = 'lost';
-      state.reason = 'The Vulture ran you down on the glasswind.';
+      state.reason = 'Vanta cornered the courier before the Skyhook.';
     }
   }
 }

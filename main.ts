@@ -1,11 +1,6 @@
-// Glasswind Run — a make.fun best-open-world-game entry (Node 22, standard library only).
-// The game is this directory's game/ folder: plain static files a desktop browser loads offline
-// (game/index.html and its ES modules, no library and no network request), and this program hands
-// it in. It copies game/ and screenshots/ from beside this file to /output and writes
-// /output/dossier.json, the summary the judge reads, with the vendored make.fun library.
-// Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
-//   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
-
+// Skyroot Reach publisher: Node 22 standard library only.
+// Copy the static game and its real browser screenshots to the grader's output
+// root, then build the dossier with the kit's unchanged vendor library.
 import { cpSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,8 +8,6 @@ import { buildDossier, DossierError, type DossierCaps } from './vendor/makefun-g
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
-
-// The scorer's own caps: an entry over any of these is refused before the judge sees it.
 const caps: DossierCaps = {
   text_max_bytes: 163840,
   screenshots: { max: 4, max_bytes: 262144 },

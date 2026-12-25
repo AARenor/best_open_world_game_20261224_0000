@@ -3,17 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Glasswind Run</title>
+<title>Skyroot Reach — an open world expedition</title>
 <link rel="icon" href="data:,">
 <style>
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #14101c; }
-  #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; cursor: crosshair; }
-  /* Read aloud, never shown: the status line screen readers announce. */
-  #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#071b26}
+  #game{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:crosshair}
+  #status{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 </style>
 </head>
 <body>
-<canvas id="game" aria-label="Glasswind Run: cross the valley on foot or sand-strider, gather three sun seals and reach the Sun Beacon"></canvas>
+<canvas id="game" aria-label="Skyroot Reach: cross a seeded open world on foot or by glider, recover three sky seeds and reach the Skyhook Beacon"></canvas>
 <p id="status" role="status" aria-live="polite"></p>
 <script type="module" src="./src/main.js"></script>
 </body>

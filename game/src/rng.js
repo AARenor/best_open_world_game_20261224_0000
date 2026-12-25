@@ -1,4 +1,4 @@
-// Seeded randomness: a seed always grows the same valley and the same ?shot= frame.
+// Deterministic randomness for world generation and reproducible shot frames.
 export function hashSeed(text) {
   let h = 2166136261 >>> 0;
   for (const ch of String(text)) {

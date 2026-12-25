@@ -1,91 +1,86 @@
-// The valley itself: terrain, the dry riverbed, roads, mesas, landmarks, the three sun
-// seals and the Sun Beacon, all grown from the seed so a seed always grows the same world.
+// The reach is grown from the seed: three regions, two roads, landmarks,
+// collectible sky seeds, dew caches and a beacon. No external data is used.
 import { makeRng } from './rng.js';
 
-export const WORLD_W = 2600;
-export const WORLD_H = 1900;
+export const WORLD_W = 3000;
+export const WORLD_H = 2100;
 
 export function generateWorld(seed) {
   const rng = makeRng(seed);
   const world = {
     w: WORLD_W,
     h: WORLD_H,
-    speckles: [],
-    dunes: [],
-    mesas: [],
+    seed,
+    regions: [
+      { name: 'MOSSLIGHT BASIN', short: 'Mosslight', x: 650, y: 1500, rx: 850, ry: 650, color: '#174f4a', accent: '#63c58b' },
+      { name: 'AMBER STEPPE', short: 'Amber Steppe', x: 1550, y: 1220, rx: 850, ry: 700, color: '#5b4a2d', accent: '#e7bd67' },
+      { name: 'FROSTGLASS RIDGE', short: 'Frostglass', x: 2450, y: 570, rx: 750, ry: 650, color: '#263f59', accent: '#8fd7e8' },
+    ],
+    contours: [],
+    trees: [],
+    rocks: [],
     roads: [],
     river: [],
-    decor: [],
     landmarks: [],
-    seals: [],
-    beacon: null,
-    camp: { x: 300, y: 1600 },
-    striderStart: { x: 400, y: 1660 },
-    rivalStart: { x: 1950, y: 700 },
+    seeds: [],
+    caches: [],
+    camp: { x: 330, y: 1770 },
+    gliderStart: { x: 465, y: 1710 },
+    rivalStart: { x: 2670, y: 420 },
+    beacon: { x: 2580, y: 390 },
   };
-
-  for (let i = 0; i < 420; i++) {
-    world.speckles.push({ x: rng() * WORLD_W, y: rng() * WORLD_H, r: 1 + rng() * 2.2, a: 0.04 + rng() * 0.09 });
-  }
-  for (let i = 0; i < 26; i++) {
-    const y0 = rng() * WORLD_H;
-    const pts = [];
-    for (let x = -40; x <= WORLD_W + 40; x += 130) {
-      pts.push({ x, y: y0 + Math.sin(x * 0.004 + i * 1.3) * 26 + (rng() - 0.5) * 18 });
-    }
-    world.dunes.push({ pts, a: 0.05 + rng() * 0.07 });
-  }
-
-  for (let i = 0; i <= 10; i++) {
-    world.river.push({ x: 120 + i * 250, y: 240 + Math.sin(i * 1.7) * 210 + i * 132 });
-  }
-
-  const mesaAt = (cx, cy, r, n) => {
-    const pts = [];
-    for (let i = 0; i < n; i++) {
-      const a = (i / n) * Math.PI * 2;
-      const rr = r * (0.72 + rng() * 0.5);
-      pts.push({ x: cx + Math.cos(a) * rr, y: cy + Math.sin(a) * rr * 0.72 });
-    }
-    return { cx, cy, r, pts };
-  };
-  world.mesas.push(mesaAt(2250, 350, 215, 9));
-  world.mesas.push(mesaAt(560, 480, 150, 8));
-  world.mesas.push(mesaAt(1180, 1560, 170, 8));
-  world.mesas.push(mesaAt(2020, 1080, 120, 7));
-  world.mesas.push(mesaAt(880, 880, 90, 7));
 
   world.landmarks = [
-    { id: 'oasis', name: 'Oasis of Nine Palms', short: 'Oasis', x: 700, y: 1250, kind: 'oasis' },
-    { id: 'ruins', name: 'The Hollow Ruins', short: 'Ruins', x: 1500, y: 900, kind: 'ruins' },
-    { id: 'wreck', name: 'Wreck of the Salt Queen', short: 'Wreck', x: 2150, y: 1450, kind: 'wreck' },
-    { id: 'beacon', name: 'The Sun Beacon', short: 'Beacon', x: 2250, y: 350, kind: 'beacon' },
+    { id: 'rootwell', name: 'Rootwell Grove', short: 'Rootwell', x: 790, y: 1360, kind: 'grove', region: 0 },
+    { id: 'archive', name: 'Sunken Archive', short: 'Archive', x: 1390, y: 1070, kind: 'archive', region: 1 },
+    { id: 'windgap', name: 'Windgap Pass', short: 'Windgap', x: 2050, y: 820, kind: 'pass', region: 2 },
+    { id: 'quarry', name: 'Ember Quarry', short: 'Quarry', x: 1370, y: 1610, kind: 'quarry', region: 1 },
+    { id: 'beacon', name: 'Skyhook Beacon', short: 'Skyhook', x: 2580, y: 390, kind: 'beacon', region: 2 },
   ];
-  world.beacon = world.landmarks[3];
-  world.seals = [
-    { x: 700, y: 1250, taken: false },
-    { x: 1500, y: 900, taken: false },
-    { x: 2150, y: 1450, taken: false },
+  world.seeds = [world.landmarks[0], world.landmarks[1], world.landmarks[2]].map((l, i) => ({
+    x: l.x + (i === 1 ? 54 : -42), y: l.y + (i === 2 ? 48 : -38), taken: false, id: l.id,
+  }));
+  world.caches = [
+    { x: 1120, y: 1510, kind: 'dew', taken: false, amount: 34 },
+    { x: 1370, y: 1610, kind: 'ember', taken: false, amount: 28 },
+    { x: 1880, y: 610, kind: 'dew', taken: false, amount: 30 },
+    { x: 560, y: 1040, kind: 'dew', taken: false, amount: 24 },
   ];
 
+  const camp = world.camp;
+  const root = world.landmarks[0];
+  const archive = world.landmarks[1];
+  const gap = world.landmarks[2];
+  const quarry = world.landmarks[3];
+  const beacon = world.beacon;
   world.roads = [
-    [world.camp, world.landmarks[0], world.landmarks[1], world.beacon],
-    [world.landmarks[1], world.landmarks[2], world.beacon],
-    [world.camp, { x: 1180, y: 1560 }, world.landmarks[2]],
-  ].map((line) => line.map((p) => ({ x: p.x, y: p.y })));
+    { id: 'safe', name: 'PILGRIM ROAD', color: '#e7c76d', pts: [camp, { x: 520, y: 1580 }, root, { x: 1060, y: 1190 }, archive, { x: 1710, y: 920 }, gap, { x: 2320, y: 590 }, beacon] },
+    { id: 'risky', name: 'RIDGE CUT', color: '#ef8b72', pts: [camp, { x: 760, y: 1810 }, quarry, { x: 1640, y: 1430 }, { x: 1830, y: 1130 }, gap, { x: 2290, y: 710 }, beacon] },
+    { id: 'connector', name: 'ROOTWAY', color: '#8ed6b0', pts: [quarry, { x: 1080, y: 1450 }, root] },
+  ];
+  world.river = [{ x: -80, y: 780 }, { x: 420, y: 900 }, { x: 880, y: 820 }, { x: 1280, y: 930 }, { x: 1700, y: 760 }, { x: 2150, y: 1040 }, { x: 2600, y: 960 }, { x: 3080, y: 1120 }];
 
-  const oasis = world.landmarks[0];
-  for (let i = 0; i < 9; i++) {
-    const a = (i / 9) * Math.PI * 2;
-    world.decor.push({ kind: 'palm', x: oasis.x + Math.cos(a) * (70 + rng() * 60), y: oasis.y + Math.sin(a) * (50 + rng() * 40), s: 0.8 + rng() * 0.5 });
+  for (let i = 0; i < 74; i++) {
+    const y = 80 + i * 28 + rng() * 16;
+    const pts = [];
+    for (let j = 0; j <= 12; j++) {
+      const x = (j / 12) * WORLD_W;
+      pts.push({ x, y: y + Math.sin(j * 0.72 + i * 0.31) * (18 + rng() * 20) });
+    }
+    world.contours.push({ pts, alpha: 0.08 + rng() * 0.1 });
   }
-  const ruins = world.landmarks[1];
-  for (let i = 0; i < 7; i++) {
-    world.decor.push({ kind: 'column', x: ruins.x - 120 + i * 40, y: ruins.y - 60 + (i % 2) * 110, h: 40 + rng() * 40, broken: rng() < 0.4 });
+  for (let i = 0; i < 230; i++) {
+    const x = 70 + rng() * (WORLD_W - 140);
+    const y = 90 + rng() * (WORLD_H - 180);
+    const region = x > 1950 && y < 1150 ? 2 : x < 1050 && y > 900 ? 0 : 1;
+    world.trees.push({ x, y, s: 0.55 + rng() * 0.85, region, kind: rng() < 0.22 ? 'pine' : 'round' });
   }
-  const wreck = world.landmarks[2];
-  for (let i = 0; i < 6; i++) {
-    world.decor.push({ kind: 'rib', x: wreck.x - 90 + i * 36, y: wreck.y + 10, h: 50 + rng() * 30 });
+  for (let i = 0; i < 82; i++) {
+    world.rocks.push({ x: 80 + rng() * (WORLD_W - 160), y: 80 + rng() * (WORLD_H - 160), r: 5 + rng() * 18, region: rng() < 0.5 ? 1 : 2 });
   }
   return world;
+}
+
+export function landmark(world, id) {
+  return world.landmarks.find((l) => l.id === id);
 }
