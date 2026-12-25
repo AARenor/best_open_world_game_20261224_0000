@@ -1,302 +1,390 @@
-// game.js — the simulation: input, movement, the moonhare, petals, the
-// Dawn Gate, and the Hollow Knight's watchable 700 ms hops.
-import { WORLD_W, WORLD_H } from './world.js';
+// game.js — simulation, input, quests, travel and the watchable rival.
+import { WORLD_W, WORLD_H, regionAt, isWater, roadDistance, findLandmark } from './world.js';
 import { makeRng } from './rng.js';
-import { sfx, ensureAudio } from './audio.js';
+import { sfx, ensureAudio, toggleMute } from './audio.js';
 
-const TIME_LIMIT = 120;
-const HOP_SECONDS = 0.7;
+export const TIME_LIMIT = 120;
+export const RIVAL_STEP = 0.7;
+export const BEACON_IDS = ['dawnleaf', 'sunspire', 'tideheart'];
 
-function freshState(world, seed) {
+const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
+
+export function objectiveOf(world, state) {
+  const next = BEACON_IDS.find((id) => !state.collected.includes(id));
+  return findLandmark(world, next || 'gate');
+}
+
+function makeParticles(world, seed) {
+  const rng = makeRng((seed * 97 + 19) >>> 0);
+  return Array.from({ length: 86 }, () => ({
+    x: rng.range(0, WORLD_W), y: rng.range(0, WORLD_H),
+    vx: rng.range(-7, 7), vy: rng.range(-12, -2),
+    r: rng.range(1.5, 4.5), phase: rng.range(0, 6.28),
+    color: rng.pick(['#fff1b8', '#b8fff1', '#ffd0e8', '#ffffff']),
+  }));
+}
+
+function freshState(world, seed, shot) {
+  const mode = shot === 'play' ? 'play' : shot === 'end' ? 'won' : 'title';
   return {
-    seed,
-    mode: 'title',
-    time: 0,
-    timeLeft: TIME_LIMIT,
-    player: {
-      x: world.start.x,
-      y: world.start.y,
-      facing: -Math.PI / 2,
-      hp: 100,
-      maxHp: 100,
-      stamina: 100,
-      mounted: false,
-      moving: false,
-    },
-    petals: 0,
-    collected: [],
-    rival: { x: world.rivalStart.x, y: world.rivalStart.y, facing: Math.PI, hopTimer: 0, strikeFlash: 0 },
-    numbers: [],
-    waypoint: null,
-    damageTaken: 0,
-    message: '',
-    messageLife: 0,
-    reason: '',
-    cam: null,
+    seed, shot, mode, elapsed: 0, ambient: 0, timeLeft: TIME_LIMIT,
+    score: 0, sunshards: 0, beacons: 0, collected: [], discovered: [],
+    damageTaken: 0, message: 'Choose a road. The atlas is listening.', messageLife: 4,
+    reason: '', waypoint: null, cameraOverride: null, springCooldown: 0,
+    player: { x: 280, y: 1320, facing: -1.2, hp: 100, maxHp: 100, stamina: 100, mounted: false, hasSkiff: false, moving: false },
+    rival: { x: 2110, y: 1390, clock: 0, hop: 0, facing: 0 },
+    particles: makeParticles(world, seed), floaters: [],
   };
 }
 
 export class Game {
-  constructor(world, seed, shot) {
+  constructor(world, seed, shot, canvas) {
     this.world = world;
     this.seed = seed;
-    this.shot = shot || null;
-    this.rng = makeRng((seed * 40503 + 11) >>> 0);
+    this.shot = shot;
     this.keys = new Set();
-    this.state = freshState(world, seed);
-    if (shot === 'start') this.state.mode = 'title';
-    else if (shot === 'play') this.setupPlay();
-    else if (shot === 'end') this.setupEnd();
-    if (!shot) this.bindInput();
+    this.state = freshState(world, seed, shot);
+    this.lastCamera = null;
+    this.viewW = 1280;
+    this.viewH = 720;
+    if (shot === 'play') this.setupPlay();
+    if (shot === 'end') this.setupEnd();
+    if (shot === 'start') this.state.cameraOverride = { x: 1200, y: 800, zoom: 0.43 };
+    if (canvas) this.bindInput(canvas);
   }
 
   setupPlay() {
     const s = this.state;
     s.mode = 'play';
-    s.time = 32.6;
-    s.timeLeft = 87.4;
-    s.player.x = 830;
-    s.player.y = 640;
-    s.player.facing = -2.2;
+    s.elapsed = 32;
+    s.timeLeft = 88;
+    s.score = 1680;
+    s.sunshards = 7;
+    s.collected = ['dawnleaf', 'sunspire'];
+    s.beacons = 2;
+    s.discovered = ['village', 'arch', 'caravan'];
+    s.player.x = 1060;
+    s.player.y = 920;
     s.player.mounted = true;
-    s.player.hp = 74;
-    s.player.stamina = 64;
-    s.petals = 1;
-    s.collected = ['mill'];
-    s.damageTaken = 26;
-    s.rival.x = 1060;
-    s.rival.y = 800;
-    s.rival.facing = -2.4;
-    s.rival.hopTimer = 0.52;
-    s.rival.strikeFlash = 0.22;
-    s.numbers = [{ x: 1010, y: 742, life: 0.75, maxLife: 0.75, text: '-11', color: '#ff6b6b' }];
-    s.message = 'Nightbloom petal taken — two remain';
-    s.messageLife = 2.4;
+    s.player.hasSkiff = true;
+    s.player.facing = -0.45;
+    s.rival.x = 1430;
+    s.rival.y = 850;
+    s.rival.clock = 0.42;
+    s.cameraOverride = { x: 1200, y: 800, zoom: 0.72 };
+    s.message = 'Sunspire synced — Tideheart is calling';
+    s.messageLife = 5;
+    s.floaters = [
+      { x: 1390, y: 790, text: '-12', life: 1.8, color: '#ff7d7d' },
+      { x: 1130, y: 850, text: '+500', life: 2.4, color: '#ffe49a' },
+    ];
   }
 
   setupEnd() {
     const s = this.state;
     s.mode = 'won';
-    s.time = 78.8;
-    s.timeLeft = 41.2;
-    s.player.x = 2300;
-    s.player.y = 360;
-    s.player.facing = -0.9;
+    s.elapsed = 79;
+    s.timeLeft = 41;
+    s.score = 4860;
+    s.sunshards = 12;
+    s.collected = [...BEACON_IDS];
+    s.beacons = 3;
+    s.discovered = ['village', 'arch', 'caravan', 'ruins', 'observatory', 'spring'];
+    s.damageTaken = 18;
+    s.player.x = 1200;
+    s.player.y = 800;
     s.player.mounted = true;
-    s.player.hp = 74;
-    s.petals = 3;
-    s.collected = ['mill', 'grove', 'shrine'];
-    s.damageTaken = 26;
-    s.rival.x = 1900;
-    s.rival.y = 700;
+    s.player.hasSkiff = true;
+    s.cameraOverride = { x: 1200, y: 800, zoom: 0.62 };
+    s.message = 'The Dawn Gate is awake';
+    s.messageLife = 5;
+    s.reason = 'All three beacons are singing. The atlas is restored.';
+    s.floaters = [
+      { x: 1130, y: 710, text: '+1200', life: 3, color: '#ffe49a' },
+      { x: 1280, y: 730, text: 'ATLAS RESTORED', life: 3, color: '#b8fff1' },
+    ];
   }
 
-  bindInput() {
-    const canvas = document.getElementById('game');
-    addEventListener('keydown', (e) => {
+  bindInput(canvas) {
+    this.canvas = canvas;
+    window.addEventListener('keydown', (event) => {
+      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(event.code)) event.preventDefault();
       ensureAudio();
-      const k = e.key.toLowerCase();
-      if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) e.preventDefault();
-      if (k === 'enter') {
-        if (this.state.mode !== 'play') this.startRun();
-        return;
-      }
-      if (k === 'e' && !this.keys.has('e') && this.state.mode === 'play') this.toggleMount();
-      this.keys.add(k);
-    });
-    addEventListener('keyup', (e) => this.keys.delete(e.key.toLowerCase()));
-    canvas.addEventListener('pointerdown', (e) => {
-      ensureAudio();
-      if (this.state.mode === 'title') {
+      if (event.code === 'Enter' && ['title', 'won', 'lost'].includes(this.state.mode)) {
         this.startRun();
         return;
       }
-      if (this.state.mode !== 'play' || !this.state.cam) return;
-      const cam = this.state.cam;
+      if (event.code === 'KeyM') {
+        const muted = toggleMute();
+        this.say(muted ? 'Sound muted' : 'Sound on');
+        return;
+      }
+      if (event.code === 'KeyE' && this.state.mode === 'play') {
+        this.interact();
+        return;
+      }
+      this.keys.add(event.code);
+    });
+    window.addEventListener('keyup', (event) => this.keys.delete(event.code));
+    canvas.addEventListener('pointerdown', (event) => {
+      ensureAudio();
+      if (['title', 'won', 'lost'].includes(this.state.mode)) {
+        this.startRun();
+        return;
+      }
+      if (this.state.mode !== 'play') return;
       const rect = canvas.getBoundingClientRect();
-      const mx = e.clientX - rect.left;
-      const my = e.clientY - rect.top;
-      this.state.waypoint = {
-        x: (mx - cam.W / 2) / cam.zoom + cam.cx,
-        y: (my - cam.H / 2) / cam.zoom + cam.cy,
-      };
+      const camera = this.lastCamera || this.camera(rect.width, rect.height);
+      const x = (event.clientX - rect.left - rect.width / 2) / camera.zoom + camera.x;
+      const y = (event.clientY - rect.top - rect.height / 2) / camera.zoom + camera.y;
+      this.state.waypoint = { x: clamp(x, 0, WORLD_W), y: clamp(y, 0, WORLD_H) };
+      this.say('Waypoint marked — follow the gold thread');
     });
   }
 
   startRun() {
-    this.state = freshState(this.world, this.seed);
+    this.state = freshState(this.world, this.seed, null);
     this.state.mode = 'play';
     this.keys.clear();
-    sfx.mount();
-  }
-
-  toggleMount() {
-    const s = this.state;
-    const p = s.player;
-    const m = this.world.mount;
-    if (!p.mounted && Math.hypot(p.x - m.x, p.y - m.y) > 90) {
-      this.say("The moonhare is resting at Wayfarer's Rest");
-      return;
-    }
-    p.mounted = !p.mounted;
-    if (!p.mounted) {
-      m.x = p.x + 26;
-      m.y = p.y + 10;
-    }
-    sfx.mount();
-    this.say(p.mounted ? 'Mounted the moonhare — fast, but no sprint' : 'Dismounted — Shift to sprint on foot');
+    this.say('Expedition started — reach the three beacons');
   }
 
   say(text) {
     this.state.message = text;
-    this.state.messageLife = 2.6;
+    this.state.messageLife = 3.5;
+  }
+
+  camera(W, H) {
+    const s = this.state;
+    if (s.cameraOverride) return s.cameraOverride;
+    if (s.mode === 'title') return { x: WORLD_W / 2, y: WORLD_H / 2, zoom: Math.min(W / WORLD_W, H / WORLD_H) * 0.94 };
+    const zoom = clamp(W / 1450, 0.72, 1.08);
+    const halfW = W / (2 * zoom);
+    const halfH = H / (2 * zoom);
+    return {
+      x: clamp(s.player.x, Math.min(halfW, WORLD_W / 2), Math.max(WORLD_W - halfW, WORLD_W / 2)),
+      y: clamp(s.player.y, Math.min(halfH, WORLD_H / 2), Math.max(WORLD_H - halfH, WORLD_H / 2)),
+      zoom,
+    };
   }
 
   update(dt) {
     const s = this.state;
+    s.ambient += dt;
+    this.updateParticles(dt);
     if (s.mode !== 'play') return;
-    s.time += dt;
-    s.timeLeft -= dt;
-    if (s.timeLeft <= 0) {
-      s.timeLeft = 0;
-      this.lose('The night ended before the petals reached the gate.');
-      return;
-    }
+    s.elapsed += dt;
+    s.timeLeft = Math.max(0, s.timeLeft - dt);
+    s.messageLife = Math.max(0, s.messageLife - dt);
+    s.springCooldown = Math.max(0, s.springCooldown - dt);
     this.movePlayer(dt);
-    this.checkPetals();
-    this.checkGate();
+    this.checkInteractions();
     this.updateRival(dt);
-    for (const n of s.numbers) {
-      n.life -= dt;
-      n.y -= 34 * dt;
+    for (const floater of s.floaters) floater.life -= dt;
+    s.floaters = s.floaters.filter((floater) => floater.life > 0);
+    if (s.timeLeft <= 0 && s.mode === 'play') this.lose('The sun set before the atlas was restored.');
+  }
+
+  updateParticles(dt) {
+    for (const p of this.state.particles) {
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      if (p.y < -20) p.y = WORLD_H + 20;
+      if (p.x < -20) p.x = WORLD_W + 20;
+      if (p.x > WORLD_W + 20) p.x = -20;
     }
-    s.numbers = s.numbers.filter((n) => n.life > 0);
-    if (s.messageLife > 0) s.messageLife -= dt;
-    if (s.rival.strikeFlash > 0) s.rival.strikeFlash -= dt;
   }
 
   movePlayer(dt) {
     const s = this.state;
     const p = s.player;
-    const k = this.keys;
     let dx = 0;
     let dy = 0;
-    if (k.has('a') || k.has('arrowleft')) dx -= 1;
-    if (k.has('d') || k.has('arrowright')) dx += 1;
-    if (k.has('w') || k.has('arrowup')) dy -= 1;
-    if (k.has('s') || k.has('arrowdown')) dy += 1;
-    if (dx === 0 && dy === 0 && s.waypoint) {
-      const wx = s.waypoint.x - p.x;
-      const wy = s.waypoint.y - p.y;
-      const d = Math.hypot(wx, wy);
-      if (d < 24) s.waypoint = null;
-      else {
-        dx = wx / d;
-        dy = wy / d;
-      }
-    } else if (dx !== 0 || dy !== 0) {
-      s.waypoint = null;
+    if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) dx -= 1;
+    if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) dx += 1;
+    if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) dy -= 1;
+    if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) dy += 1;
+    if (!dx && !dy && s.waypoint) {
+      dx = s.waypoint.x - p.x;
+      dy = s.waypoint.y - p.y;
+      if (Math.hypot(dx, dy) < 26) s.waypoint = null;
     }
-    const len = Math.hypot(dx, dy);
-    p.moving = len > 0;
-    if (len > 0) {
-      dx /= len;
-      dy /= len;
-      p.facing = Math.atan2(dy, dx);
+    const length = Math.hypot(dx, dy);
+    p.moving = length > 0.01;
+    if (!p.moving) {
+      p.stamina = Math.min(100, p.stamina + 18 * dt);
+      return;
     }
-    const sprinting = !p.mounted && k.has('shift') && p.stamina > 0 && len > 0;
-    let speed = p.mounted ? 330 : sprinting ? 265 : 200;
-    if (this.world.inFord(p.x, p.y)) speed *= 0.55;
-    if (sprinting) p.stamina = Math.max(0, p.stamina - 30 * dt);
-    else p.stamina = Math.min(100, p.stamina + 16 * dt);
-    if (len > 0) {
-      const nx = p.x + dx * speed * dt;
-      const ny = p.y + dy * speed * dt;
-      if (this.free(nx, p.y)) p.x = nx;
-      if (this.free(p.x, ny)) p.y = ny;
-      if (p.mounted) {
-        this.world.mount.x = p.x;
-        this.world.mount.y = p.y;
-      }
+    dx /= length;
+    dy /= length;
+    p.facing = Math.atan2(dy, dx);
+    const sprinting = !p.mounted && (this.keys.has('ShiftLeft') || this.keys.has('ShiftRight')) && p.stamina > 1;
+    let speed = p.mounted ? 390 : 225;
+    if (sprinting) {
+      speed *= 1.48;
+      p.stamina = Math.max(0, p.stamina - 30 * dt);
+    } else {
+      p.stamina = Math.min(100, p.stamina + 12 * dt);
     }
-    p.x = Math.max(24, Math.min(WORLD_W - 24, p.x));
-    p.y = Math.max(24, Math.min(WORLD_H - 24, p.y));
+    if (roadDistance(this.world, p.x, p.y) < 38) speed *= 1.16;
+    if (isWater(this.world, p.x, p.y)) speed *= p.mounted ? 0.74 : 0.5;
+    const nx = clamp(p.x + dx * speed * dt, 18, WORLD_W - 18);
+    const ny = clamp(p.y + dy * speed * dt, 18, WORLD_H - 18);
+    if (this.free(nx, p.y)) p.x = nx;
+    if (this.free(p.x, ny)) p.y = ny;
   }
 
   free(x, y) {
-    if (this.world.isWater(x, y)) return false;
-    for (const t of this.world.trees) {
-      const rr = t.r * 0.45 + 10;
-      if ((x - t.x) * (x - t.x) + (y - t.y) * (y - t.y) < rr * rr) return false;
-    }
-    return true;
+    return x >= 0 && x <= WORLD_W && y >= 0 && y <= WORLD_H && (this.state.player.mounted || !isWater(this.world, x, y));
   }
 
-  checkPetals() {
+  nearestLandmark(radius) {
+    const p = this.state.player;
+    let best = null;
+    let distance = radius;
+    for (const landmark of this.world.landmarks) {
+      const d = Math.hypot(p.x - landmark.x, p.y - landmark.y);
+      if (d < distance) { best = landmark; distance = d; }
+    }
+    return best;
+  }
+
+  checkInteractions() {
     const s = this.state;
     const p = s.player;
-    for (const l of this.world.petals) {
-      if (s.collected.includes(l.id)) continue;
-      if (Math.hypot(p.x - l.x, p.y - l.y) < 52) {
-        s.collected.push(l.id);
-        s.petals += 1;
+    for (const landmark of this.world.landmarks) {
+      if (s.discovered.includes(landmark.id)) continue;
+      if (Math.hypot(p.x - landmark.x, p.y - landmark.y) < landmark.r + 32) {
+        s.discovered.push(landmark.id);
+        s.score += 120;
+        s.sunshards += 1;
+        this.say('Discovered ' + landmark.name + '  +120');
         sfx.chime();
-        const left = 3 - s.petals;
-        this.say(left > 0 ? 'Nightbloom petal taken — ' + left + ' remain' : 'All three petals! Reach the Dawn Gate');
-        s.numbers.push({ x: l.x, y: l.y - 40, life: 1.1, maxLife: 1.1, text: '+1 petal', color: '#ffb3d9' });
       }
     }
+    for (const id of BEACON_IDS) {
+      if (s.collected.includes(id)) continue;
+      const beacon = findLandmark(this.world, id);
+      if (Math.hypot(p.x - beacon.x, p.y - beacon.y) < 58) this.collectBeacon(id);
+    }
+    const gate = findLandmark(this.world, 'gate');
+    if (Math.hypot(p.x - gate.x, p.y - gate.y) < 72 && s.beacons >= 3) this.win();
+    const spring = findLandmark(this.world, 'spring');
+    if (s.springCooldown <= 0 && Math.hypot(p.x - spring.x, p.y - spring.y) < 62 && p.hp < p.maxHp) {
+      p.hp = p.maxHp;
+      p.stamina = 100;
+      s.springCooldown = 4;
+      this.say('Tideglass Spring restores vigor and wind');
+      sfx.chime();
+    }
   }
 
-  checkGate() {
+  interact() {
     const s = this.state;
-    const g = this.world.gate;
     const p = s.player;
-    if (Math.hypot(p.x - g.x, p.y - g.y) > 78) return;
-    if (s.petals >= 3) this.win();
-    else if (s.messageLife <= 0) this.say('The Dawn Gate is sealed — three petals open it');
+    const near = this.nearestLandmark(105);
+    if (near && near.kind === 'vehicle') {
+      p.mounted = !p.mounted;
+      p.hasSkiff = true;
+      sfx.mount();
+      this.say(p.mounted ? 'Sail-skiff ready — fast over roads and water' : 'Back on foot — sprint with Shift');
+      return;
+    }
+    if (near && near.kind === 'beacon' && !s.collected.includes(near.id)) {
+      this.collectBeacon(near.id);
+      return;
+    }
+    if (near && near.kind === 'gate') {
+      if (s.beacons >= 3) this.win();
+      else this.say('The Dawn Gate needs ' + (3 - s.beacons) + ' more beacon' + (s.beacons === 2 ? '' : 's'));
+      return;
+    }
+    if (near && near.kind === 'spring') {
+      p.hp = p.maxHp;
+      p.stamina = 100;
+      this.say('The spring refreshes your expedition');
+      sfx.chime();
+      return;
+    }
+    if (p.hasSkiff) {
+      p.mounted = !p.mounted;
+      sfx.mount();
+      this.say(p.mounted ? 'Sail-skiff deployed' : 'Sail-skiff packed away');
+      return;
+    }
+    this.say('Follow the gold thread or click a destination');
+  }
+
+  collectBeacon(id) {
+    const s = this.state;
+    if (s.collected.includes(id)) return;
+    const beacon = findLandmark(this.world, id);
+    s.collected.push(id);
+    s.beacons = s.collected.length;
+    s.score += 500;
+    s.sunshards += 2;
+    s.floaters.push({ x: beacon.x, y: beacon.y - 35, text: '+500', life: 2.2, color: '#ffe49a' });
+    this.say(beacon.name + ' synced — ' + (3 - s.beacons) + ' remaining');
+    sfx.chime();
+    if (s.beacons === 3) this.say('All beacons awake — reach the Dawn Gate');
   }
 
   updateRival(dt) {
     const s = this.state;
     const r = s.rival;
     const p = s.player;
-    r.hopTimer += dt;
-    if (r.hopTimer < HOP_SECONDS) return;
-    r.hopTimer -= HOP_SECONDS;
-    const hunting = s.petals > 0;
-    const tx = hunting ? p.x : this.world.rivalStart.x + 110 * Math.cos(s.time * 0.6);
-    const ty = hunting ? p.y : this.world.rivalStart.y + 90 * Math.sin(s.time * 0.8);
-    const dx = tx - r.x;
-    const dy = ty - r.y;
-    const d = Math.hypot(dx, dy) || 1;
+    r.clock += dt;
+    r.hop = Math.max(0, r.hop - dt * 3.5);
+    if (r.clock < RIVAL_STEP) return;
+    r.clock -= RIVAL_STEP;
+    const dx = p.x - r.x;
+    const dy = p.y - r.y;
+    const distance = Math.hypot(dx, dy) || 1;
     r.facing = Math.atan2(dy, dx);
-    const step = Math.min(95, d);
-    r.x += (dx / d) * step;
-    r.y += (dy / d) * step;
-    if (hunting && d < 95) {
-      const dmg = 8 + this.rng.int(0, 6);
-      p.hp -= dmg;
-      s.damageTaken += dmg;
-      r.strikeFlash = 0.3;
-      r.hopTimer = -0.7;
-      s.numbers.push({ x: p.x, y: p.y - 34, life: 0.9, maxLife: 0.9, text: '-' + dmg, color: '#ff6b6b' });
+    const hop = Math.min(128, distance);
+    r.x += (dx / distance) * hop;
+    r.y += (dy / distance) * hop;
+    r.hop = 1;
+    if (distance < 118 && s.mode === 'play') {
+      const damage = 8 + ((s.elapsed * 10) % 7);
+      p.hp = Math.max(0, p.hp - damage);
+      s.damageTaken += damage;
+      s.floaters.push({ x: p.x, y: p.y - 42, text: '-' + Math.round(damage), life: 1.25, color: '#ff7d7d' });
+      this.say('Gloam stalker strikes — keep moving');
       sfx.thud();
-      if (p.hp <= 0) {
-        p.hp = 0;
-        this.lose('The Hollow Knight caught you on the road.');
-      }
+      if (p.hp <= 0) this.lose('The Gloam stalker caught your expedition.');
     }
   }
 
   win() {
-    this.state.mode = 'won';
+    const s = this.state;
+    if (s.mode !== 'play') return;
+    s.mode = 'won';
+    s.score += Math.floor(s.timeLeft) * 12;
+    s.reason = 'All three beacons are singing. The atlas is restored.';
+    s.message = 'Atlas restored';
+    s.messageLife = 5;
     sfx.win();
   }
 
   lose(reason) {
-    this.state.mode = 'lost';
-    this.state.reason = reason;
+    const s = this.state;
+    if (s.mode !== 'play') return;
+    s.mode = 'lost';
+    s.reason = reason;
+    s.message = 'Expedition ended';
+    s.messageLife = 5;
     sfx.lose();
+  }
+
+  prompt() {
+    const s = this.state;
+    const near = this.nearestLandmark(105);
+    if (near && near.kind === 'vehicle') return 'E  ·  ' + (s.player.mounted ? 'dismount sail-skiff' : 'board sail-skiff');
+    if (near && near.kind === 'beacon' && !s.collected.includes(near.id)) return 'E  ·  sync ' + near.name;
+    if (near && near.kind === 'gate') return s.beacons >= 3 ? 'E  ·  open the Dawn Gate' : 'Dawn Gate  ·  ' + s.beacons + ' / 3 beacons';
+    if (near && near.kind === 'spring') return 'E  ·  restore vigor at the spring';
+    if (s.player.hasSkiff) return 'E  ·  ' + (s.player.mounted ? 'dismount' : 'deploy sail-skiff') + '   ·   click to steer';
+    return 'Click to set a waypoint   ·   Shift to sprint   ·   find the skiff dock';
   }
 }

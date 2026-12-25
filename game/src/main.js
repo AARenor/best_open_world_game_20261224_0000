@@ -1,4 +1,4 @@
-// main.js — boot: parse the query, build the world and terrain, run the loop.
+// main.js — boot, deterministic screenshot scenes and the single animation loop.
 import { generateWorld } from './world.js';
 import { buildTerrain, drawWorld } from './render.js';
 import { drawHud } from './hud.js';
@@ -6,41 +6,45 @@ import { Game } from './game.js';
 
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
-const params = new URLSearchParams(location.search);
-const seed = Math.abs(parseInt(params.get('seed') || '7', 10)) || 7;
-const shot = params.get('shot');
+const status = document.getElementById('status');
+const params = new URLSearchParams(window.location.search);
+const requestedSeed = Number.parseInt(params.get('seed') || '7', 10);
+const seed = Number.isFinite(requestedSeed) ? Math.abs(requestedSeed) || 7 : 7;
+const requestedShot = params.get('shot');
+const shot = ['start', 'play', 'end'].includes(requestedShot) ? requestedShot : null;
 const world = generateWorld(seed);
 const terrain = buildTerrain(world);
-const game = new Game(world, seed, shot);
-const status = document.getElementById('status');
+const game = new Game(world, seed, shot, canvas);
 
-window.lanternwake = {
-  game,
-  world,
-  get state() {
-    return game.state;
-  },
-};
+window.solstice = { game, world, terrain, seed, shot };
+window.__shotReady = false;
 
 function resize() {
-  canvas.width = window.innerWidth;
-  canvas.height = window.innerHeight;
+  canvas.width = Math.max(320, window.innerWidth);
+  canvas.height = Math.max(240, window.innerHeight);
+  game.viewW = canvas.width;
+  game.viewH = canvas.height;
 }
-addEventListener('resize', resize);
+window.addEventListener('resize', resize);
 resize();
 
-const frozenT = { start: 3.0, play: 12.0, end: 5.0 }[shot] ?? 3.0;
+const frozenTime = { start: 3.0, play: 12.0, end: 5.0 };
 let last = performance.now();
+let painted = 0;
 
 function frame(now) {
   const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
   last = now;
   if (!shot) game.update(dt);
-  const t = shot ? frozenT : game.state.time;
+  game.viewW = canvas.width;
+  game.viewH = canvas.height;
+  const t = shot ? frozenTime[shot] : game.state.ambient;
   const view = { ctx, canvas, world, terrain, game, state: game.state, t, W: canvas.width, H: canvas.height };
   drawWorld(view);
   drawHud(view);
-  status.textContent = game.state.mode + ' petals ' + game.state.petals;
+  status.textContent = game.state.mode + ' · beacons ' + game.state.beacons + ' · score ' + game.state.score;
+  painted += 1;
+  if (shot && painted >= 2) window.__shotReady = true;
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

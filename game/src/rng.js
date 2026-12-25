@@ -1,4 +1,4 @@
-// rng.js — deterministic seeded randomness (mulberry32) for world generation.
+// rng.js — deterministic randomness for terrain, ambient life and effects.
 export function mulberry32(seed) {
   let a = seed >>> 0;
   return function () {
@@ -16,6 +16,6 @@ export function makeRng(seed) {
     next,
     range: (a, b) => a + next() * (b - a),
     int: (a, b) => Math.floor(a + next() * (b - a + 1)),
-    pick: (arr) => arr[Math.floor(next() * arr.length)],
+    pick: (items) => items[Math.floor(next() * items.length)],
   };
 }

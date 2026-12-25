@@ -1,52 +1,47 @@
-// audio.js — tiny original WebAudio blips, created on the first user gesture.
-let ac = null;
+// audio.js — original WebAudio signals, created only after a user gesture.
+let context = null;
+let muted = false;
 
 export function ensureAudio() {
-  if (!ac) {
+  if (!context) {
     try {
-      ac = new (window.AudioContext || window.webkitAudioContext)();
-    } catch (e) {
-      ac = null;
+      context = new (window.AudioContext || window.webkitAudioContext)();
+    } catch (error) {
+      context = null;
     }
   }
-  if (ac && ac.state === 'suspended') ac.resume();
-  return ac;
+  if (context && context.state === 'suspended') context.resume();
+  return context;
 }
 
-function tone(freq, dur, type, gain, when) {
-  const a = ensureAudio();
-  if (!a) return;
-  const t0 = a.currentTime + (when || 0);
-  const o = a.createOscillator();
-  const g = a.createGain();
-  o.type = type || 'sine';
-  o.frequency.value = freq;
-  g.gain.setValueAtTime(0.0001, t0);
-  g.gain.exponentialRampToValueAtTime(gain || 0.08, t0 + 0.02);
-  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-  o.connect(g);
-  g.connect(a.destination);
-  o.start(t0);
-  o.stop(t0 + dur + 0.05);
+export function toggleMute() {
+  muted = !muted;
+  return muted;
+}
+
+function tone(frequency, duration, type, volume, delay) {
+  if (muted) return;
+  const audio = ensureAudio();
+  if (!audio) return;
+  const start = audio.currentTime + (delay || 0);
+  const oscillator = audio.createOscillator();
+  const gain = audio.createGain();
+  oscillator.type = type || 'sine';
+  oscillator.frequency.value = frequency;
+  gain.gain.setValueAtTime(0.0001, start);
+  gain.gain.exponentialRampToValueAtTime(volume || 0.06, start + 0.018);
+  gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+  oscillator.connect(gain);
+  gain.connect(audio.destination);
+  oscillator.start(start);
+  oscillator.stop(start + duration + 0.04);
 }
 
 export const sfx = {
-  chime() {
-    tone(660, 0.25, 'sine', 0.08, 0);
-    tone(990, 0.3, 'sine', 0.06, 0.08);
-  },
-  thud() {
-    tone(90, 0.18, 'triangle', 0.12, 0);
-  },
-  mount() {
-    tone(440, 0.12, 'square', 0.04, 0);
-    tone(660, 0.15, 'square', 0.04, 0.07);
-  },
-  win() {
-    [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.35, 'sine', 0.07, i * 0.12));
-  },
-  lose() {
-    tone(220, 0.5, 'sawtooth', 0.05, 0);
-    tone(160, 0.7, 'sawtooth', 0.05, 0.15);
-  },
+  chime() { tone(660, 0.22, 'sine', 0.07, 0); tone(990, 0.28, 'sine', 0.05, 0.08); },
+  thud() { tone(95, 0.16, 'triangle', 0.1, 0); },
+  mount() { tone(390, 0.12, 'square', 0.035, 0); tone(620, 0.16, 'square', 0.035, 0.07); },
+  step() { tone(180, 0.045, 'triangle', 0.018, 0); },
+  win() { [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.32, 'sine', 0.06, i * 0.11)); },
+  lose() { tone(220, 0.4, 'sawtooth', 0.04, 0); tone(155, 0.6, 'sawtooth', 0.04, 0.14); },
 };
