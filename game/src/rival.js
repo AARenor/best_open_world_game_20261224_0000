@@ -1,61 +1,57 @@
-// The Cinder Jackal, a rival rider: one action every 700 ms, each blow with its damage number,
-// so a turn can be watched instead of resolving in a single frame.
-import { WORLD_W, WORLD_H } from './world.js';
+// The Vulture, a rival scavenger on a glass skiff. It takes one turn every 700 ms — a
+// step, then a thrown shard — so its hunt can be watched, with damage numbers in the air.
+export const RIVAL_TICK = 0.7;
 
-export const RIVAL_TICK_MS = 700;
+export function createRival(world) {
+  return {
+    x: world.rivalStart.x,
+    y: world.rivalStart.y,
+    hp: 100,
+    dazed: 0,
+    tick: 0,
+    throwCd: 0,
+    aim: Math.PI,
+    bob: 0,
+  };
+}
 
-export function updateRival(state, world, dt) {
+export function updateRival(state, dt, world) {
   const r = state.rival;
-  r.timer += dt * 1000;
-  while (r.timer >= RIVAL_TICK_MS) {
-    r.timer -= RIVAL_TICK_MS;
-    rivalAction(state);
-  }
-  for (const n of state.numbers) {
-    n.life -= dt;
-    n.y -= 30 * dt;
-  }
-  state.numbers = state.numbers.filter((n) => n.life > 0);
-}
-
-function rivalAction(state) {
-  const r = state.rival, p = state.player;
-  if (state.mode !== 'play') return;
   if (r.dazed > 0) {
-    r.dazed--;
-    if (r.dazed === 0) r.hp = 60;
+    r.dazed -= dt;
     return;
   }
-  const d = Math.hypot(p.x - r.x, p.y - r.y) || 1;
-  if (d < 95) {
-    // one blow per tick, with its damage number floating up
-    const dmg = 6 + Math.floor(state.rand() * 7);
-    p.hp = Math.max(0, p.hp - dmg);
-    state.numbers.push({ x: p.x, y: p.y - 34, text: '-' + dmg, life: 1.1, color: '#ff7b7b' });
-    state.sfx('hit');
-    if (p.hp <= 0) state.mode = 'lost';
-    return;
+  r.tick += dt;
+  r.throwCd = Math.max(0, r.throwCd - dt);
+  while (r.tick >= RIVAL_TICK) {
+    r.tick -= RIVAL_TICK;
+    takeTurn(state, world);
+    if (state.mode !== 'play') return;
   }
-  // otherwise one step per tick toward the player, quicker when they carry shards
-  const speed = state.shardsTaken > 0 ? 58 : 30;
-  r.x = Math.max(20, Math.min(WORLD_W - 20, r.x + ((p.x - r.x) / d) * speed));
-  r.y = Math.max(20, Math.min(WORLD_H - 20, r.y + ((p.y - r.y) / d) * speed));
 }
 
-export function playerStrike(state) {
-  const r = state.rival, p = state.player;
-  if (state.mode !== 'play' || p.strikeCd > 0) return;
-  p.strikeCd = 0.45;
-  state.sfx('strike');
-  const d = Math.hypot(p.x - r.x, p.y - r.y);
-  if (d < 130 && r.dazed <= 0) {
-    const dmg = 13 + Math.floor(state.rand() * 8);
-    r.hp -= dmg;
-    state.numbers.push({ x: r.x, y: r.y - 40, text: '-' + dmg, life: 1.0, color: '#8ef0a8' });
-    if (r.hp <= 0) {
-      r.dazed = 12;
-      r.hp = 0;
-      state.numbers.push({ x: r.x, y: r.y - 62, text: 'Jackal dazed!', life: 1.6, color: '#ffd27a' });
+function takeTurn(state, world) {
+  const r = state.rival;
+  const p = state.player;
+  const dx = p.x - r.x;
+  const dy = p.y - r.y;
+  const dist = Math.hypot(dx, dy) || 1;
+  r.aim = Math.atan2(dy, dx);
+  const step = Math.min(150, dist - 70);
+  if (step > 0) {
+    r.x += (dx / dist) * step;
+    r.y += (dy / dist) * step;
+  }
+  r.bob += 1;
+  if (dist < 300 && r.throwCd <= 0) {
+    r.throwCd = 1.4;
+    const dmg = 8 + Math.floor(Math.random() * 7);
+    p.hp = Math.max(0, p.hp - dmg);
+    p.hurtFlash = 0.35;
+    state.numbers.push({ x: p.x, y: p.y - 46, text: '-' + dmg, life: 1.3, max: 1.3, color: '#ff8a8a', vy: -46 });
+    if (p.hp <= 0) {
+      state.mode = 'lost';
+      state.reason = 'The Vulture ran you down on the glasswind.';
     }
   }
 }
