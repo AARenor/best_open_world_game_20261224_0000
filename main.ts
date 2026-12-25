@@ -1,4 +1,4 @@
-// Skyroot Reach publisher: Node 22 standard library only.
+// Lanternwake publisher: Node 22 standard library only.
 // Copy the static game and its real browser screenshots to the grader's output
 // root, then build the dossier with the kit's unchanged vendor library.
 import { cpSync, mkdirSync, writeFileSync } from 'node:fs';

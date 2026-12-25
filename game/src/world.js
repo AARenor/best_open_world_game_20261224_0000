@@ -1,86 +1,150 @@
-// The reach is grown from the seed: three regions, two roads, landmarks,
-// collectible sky seeds, dew caches and a beacon. No external data is used.
+// world.js — seeded generation of the vale: regions, the river, roads,
+// landmarks, flora and the crossing points. Pure data, no rendering.
 import { makeRng } from './rng.js';
 
-export const WORLD_W = 3000;
-export const WORLD_H = 2100;
+export const WORLD_W = 2600;
+export const WORLD_H = 2000;
+
+export const REGIONS = [
+  { name: 'Glowcap Forest', x: 0, y: 0, w: 1500, h: 1000, ground: '#16283a', accent: '#24405a', kind: 'forest' },
+  { name: 'Moondew Meadow', x: 0, y: 1000, w: 1400, h: 1000, ground: '#1c3527', accent: '#2c5238', kind: 'meadow' },
+  { name: 'Emberfen Marsh', x: 1400, y: 0, w: 1200, h: 2000, ground: '#2e2026', accent: '#4a2f33', kind: 'marsh' },
+];
 
 export function generateWorld(seed) {
-  const rng = makeRng(seed);
-  const world = {
-    w: WORLD_W,
-    h: WORLD_H,
-    seed,
-    regions: [
-      { name: 'MOSSLIGHT BASIN', short: 'Mosslight', x: 650, y: 1500, rx: 850, ry: 650, color: '#174f4a', accent: '#63c58b' },
-      { name: 'AMBER STEPPE', short: 'Amber Steppe', x: 1550, y: 1220, rx: 850, ry: 700, color: '#5b4a2d', accent: '#e7bd67' },
-      { name: 'FROSTGLASS RIDGE', short: 'Frostglass', x: 2450, y: 570, rx: 750, ry: 650, color: '#263f59', accent: '#8fd7e8' },
-    ],
-    contours: [],
-    trees: [],
-    rocks: [],
-    roads: [],
-    river: [],
-    landmarks: [],
-    seeds: [],
-    caches: [],
-    camp: { x: 330, y: 1770 },
-    gliderStart: { x: 465, y: 1710 },
-    rivalStart: { x: 2670, y: 420 },
-    beacon: { x: 2580, y: 390 },
+  const rng = makeRng((seed * 2654435761) >>> 0);
+  const riverX = (y) => 1325 + 70 * Math.sin(y / 260) + 30 * Math.sin(y / 97 + 1.3);
+  const riverHalf = 62;
+  const crossings = [
+    { kind: 'bridge', x: riverX(300), y: 300, w: 170, h: 70 },
+    { kind: 'ford', x: riverX(1500), y: 1500, w: 170, h: 100 },
+  ];
+  const isWater = (x, y) => {
+    if (Math.abs(x - riverX(y)) > riverHalf) return false;
+    for (const c of crossings) {
+      if (Math.abs(x - c.x) < c.w / 2 && Math.abs(y - c.y) < c.h / 2) return false;
+    }
+    return true;
+  };
+  const inFord = (x, y) => {
+    const c = crossings[1];
+    return Math.abs(x - c.x) < c.w / 2 && Math.abs(y - c.y) < c.h / 2;
+  };
+  const regionAt = (x, y) => (x >= 1400 ? REGIONS[2] : y < 1000 ? REGIONS[0] : REGIONS[1]);
+
+  const landmarks = [
+    { id: 'camp', name: "Wayfarer's Rest", x: 300, y: 1830, kind: 'start', r: 70 },
+    { id: 'mill', name: 'Old Mill', x: 430, y: 1620, kind: 'petal', r: 60 },
+    { id: 'oak', name: 'Hollow Oak', x: 980, y: 1430, kind: 'scenery', r: 80 },
+    { id: 'waystones', name: 'Waystone Circle', x: 1080, y: 820, kind: 'scenery', r: 70 },
+    { id: 'grove', name: 'Glowcap Grove', x: 700, y: 480, kind: 'petal', r: 70 },
+    { id: 'chapel', name: 'Sunken Chapel', x: 1150, y: 230, kind: 'scenery', r: 60 },
+    { id: 'bridge', name: 'Stone Bridge', x: crossings[0].x, y: 300, kind: 'scenery', r: 50 },
+    { id: 'ford', name: 'Reed Ford', x: crossings[1].x, y: 1500, kind: 'scenery', r: 50 },
+    { id: 'shrine', name: 'Ember Shrine', x: 2080, y: 980, kind: 'petal', r: 60 },
+    { id: 'watch', name: 'Marsh Watchtower', x: 2250, y: 1620, kind: 'scenery', r: 55 },
+    { id: 'gate', name: 'Dawn Gate', x: 2380, y: 260, kind: 'goal', r: 80 },
+  ];
+
+  const roads = [
+    [[300, 1830], [430, 1620], [980, 1430], [1080, 820], [700, 480], [1150, 230], [crossings[0].x, 300], [1900, 280], [2380, 260]],
+    [[980, 1430], [crossings[1].x, 1500], [1700, 1400], [2080, 980], [2250, 1620]],
+    [[2080, 980], [2380, 260]],
+    [[430, 1620], [crossings[1].x, 1500]],
+  ];
+
+  const clearOfLandmarks = (x, y, pad) =>
+    landmarks.every((l) => Math.hypot(x - l.x, y - l.y) > l.r + pad);
+
+  const segDist = (px, py, ax, ay, bx, by) => {
+    const dx = bx - ax;
+    const dy = by - ay;
+    const l2 = dx * dx + dy * dy || 1;
+    let t = ((px - ax) * dx + (py - ay) * dy) / l2;
+    t = Math.max(0, Math.min(1, t));
+    return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+  };
+  const roadDist = (x, y) => {
+    let best = Infinity;
+    for (const road of roads) {
+      for (let i = 1; i < road.length; i++) {
+        const d = segDist(x, y, road[i - 1][0], road[i - 1][1], road[i][0], road[i][1]);
+        if (d < best) best = d;
+      }
+    }
+    return best;
   };
 
-  world.landmarks = [
-    { id: 'rootwell', name: 'Rootwell Grove', short: 'Rootwell', x: 790, y: 1360, kind: 'grove', region: 0 },
-    { id: 'archive', name: 'Sunken Archive', short: 'Archive', x: 1390, y: 1070, kind: 'archive', region: 1 },
-    { id: 'windgap', name: 'Windgap Pass', short: 'Windgap', x: 2050, y: 820, kind: 'pass', region: 2 },
-    { id: 'quarry', name: 'Ember Quarry', short: 'Quarry', x: 1370, y: 1610, kind: 'quarry', region: 1 },
-    { id: 'beacon', name: 'Skyhook Beacon', short: 'Skyhook', x: 2580, y: 390, kind: 'beacon', region: 2 },
-  ];
-  world.seeds = [world.landmarks[0], world.landmarks[1], world.landmarks[2]].map((l, i) => ({
-    x: l.x + (i === 1 ? 54 : -42), y: l.y + (i === 2 ? 48 : -38), taken: false, id: l.id,
-  }));
-  world.caches = [
-    { x: 1120, y: 1510, kind: 'dew', taken: false, amount: 34 },
-    { x: 1370, y: 1610, kind: 'ember', taken: false, amount: 28 },
-    { x: 1880, y: 610, kind: 'dew', taken: false, amount: 30 },
-    { x: 560, y: 1040, kind: 'dew', taken: false, amount: 24 },
-  ];
-
-  const camp = world.camp;
-  const root = world.landmarks[0];
-  const archive = world.landmarks[1];
-  const gap = world.landmarks[2];
-  const quarry = world.landmarks[3];
-  const beacon = world.beacon;
-  world.roads = [
-    { id: 'safe', name: 'PILGRIM ROAD', color: '#e7c76d', pts: [camp, { x: 520, y: 1580 }, root, { x: 1060, y: 1190 }, archive, { x: 1710, y: 920 }, gap, { x: 2320, y: 590 }, beacon] },
-    { id: 'risky', name: 'RIDGE CUT', color: '#ef8b72', pts: [camp, { x: 760, y: 1810 }, quarry, { x: 1640, y: 1430 }, { x: 1830, y: 1130 }, gap, { x: 2290, y: 710 }, beacon] },
-    { id: 'connector', name: 'ROOTWAY', color: '#8ed6b0', pts: [quarry, { x: 1080, y: 1450 }, root] },
-  ];
-  world.river = [{ x: -80, y: 780 }, { x: 420, y: 900 }, { x: 880, y: 820 }, { x: 1280, y: 930 }, { x: 1700, y: 760 }, { x: 2150, y: 1040 }, { x: 2600, y: 960 }, { x: 3080, y: 1120 }];
-
-  for (let i = 0; i < 74; i++) {
-    const y = 80 + i * 28 + rng() * 16;
-    const pts = [];
-    for (let j = 0; j <= 12; j++) {
-      const x = (j / 12) * WORLD_W;
-      pts.push({ x, y: y + Math.sin(j * 0.72 + i * 0.31) * (18 + rng() * 20) });
+  const trees = [];
+  for (let i = 0; i < 420 && trees.length < 150; i++) {
+    const x = rng.range(60, WORLD_W - 60);
+    const y = rng.range(60, WORLD_H - 60);
+    if (isWater(x, y) || !clearOfLandmarks(x, y, 26) || roadDist(x, y) < 46) continue;
+    const region = regionAt(x, y);
+    if (region.kind === 'marsh') {
+      if (rng.next() < 0.55) continue;
+      trees.push({ x, y, r: rng.range(16, 28), dead: true });
+    } else if (region.kind === 'forest') {
+      trees.push({ x, y, r: rng.range(26, 46), dead: false });
+    } else {
+      if (rng.next() < 0.45) continue;
+      trees.push({ x, y, r: rng.range(20, 34), dead: false });
     }
-    world.contours.push({ pts, alpha: 0.08 + rng() * 0.1 });
   }
-  for (let i = 0; i < 230; i++) {
-    const x = 70 + rng() * (WORLD_W - 140);
-    const y = 90 + rng() * (WORLD_H - 180);
-    const region = x > 1950 && y < 1150 ? 2 : x < 1050 && y > 900 ? 0 : 1;
-    world.trees.push({ x, y, s: 0.55 + rng() * 0.85, region, kind: rng() < 0.22 ? 'pine' : 'round' });
-  }
-  for (let i = 0; i < 82; i++) {
-    world.rocks.push({ x: 80 + rng() * (WORLD_W - 160), y: 80 + rng() * (WORLD_H - 160), r: 5 + rng() * 18, region: rng() < 0.5 ? 1 : 2 });
-  }
-  return world;
-}
 
-export function landmark(world, id) {
-  return world.landmarks.find((l) => l.id === id);
+  const glowcaps = [];
+  for (let i = 0; i < 200 && glowcaps.length < 80; i++) {
+    const x = rng.range(60, 1450);
+    const y = rng.range(60, 940);
+    if (isWater(x, y) || !clearOfLandmarks(x, y, 12) || roadDist(x, y) < 18) continue;
+    glowcaps.push({ x, y, r: rng.range(7, 15) });
+  }
+  const flowers = [];
+  for (let i = 0; i < 260 && flowers.length < 110; i++) {
+    const x = rng.range(60, 1350);
+    const y = rng.range(1060, WORLD_H - 60);
+    if (isWater(x, y) || !clearOfLandmarks(x, y, 8) || roadDist(x, y) < 14) continue;
+    flowers.push({ x, y, c: rng.pick(['#ffd9ec', '#fff3c4', '#d9c4ff', '#c4f0ff']) });
+  }
+  const embers = [];
+  for (let i = 0; i < 120 && embers.length < 40; i++) {
+    const x = rng.range(1450, WORLD_W - 60);
+    const y = rng.range(60, WORLD_H - 60);
+    if (isWater(x, y) || !clearOfLandmarks(x, y, 14) || roadDist(x, y) < 20) continue;
+    embers.push({ x, y, r: rng.range(5, 11) });
+  }
+  const cracks = [];
+  for (let i = 0; i < 16; i++) {
+    const x = rng.range(1500, WORLD_W - 120);
+    const y = rng.range(80, WORLD_H - 80);
+    if (isWater(x, y)) continue;
+    const pts = [[x, y]];
+    let cx = x;
+    let cy = y;
+    for (let j = 0; j < 5; j++) {
+      cx += rng.range(-70, 70);
+      cy += rng.range(-50, 50);
+      pts.push([cx, cy]);
+    }
+    cracks.push(pts);
+  }
+  const fireflies = [];
+  for (let i = 0; i < 46; i++) {
+    fireflies.push({
+      x: rng.range(80, WORLD_W - 80),
+      y: rng.range(80, WORLD_H - 80),
+      phase: rng.range(0, Math.PI * 2),
+      speed: rng.range(0.5, 1.4),
+    });
+  }
+
+  return {
+    seed, riverX, riverHalf, crossings, isWater, inFord, regionAt,
+    landmarks, roads, trees, glowcaps, flowers, embers, cracks, fireflies,
+    mount: { x: 430, y: 1760 },
+    rivalStart: { x: 2150, y: 1250 },
+    start: { x: 300, y: 1830 },
+    gate: landmarks.find((l) => l.id === 'gate'),
+    petals: landmarks.filter((l) => l.kind === 'petal'),
+  };
 }

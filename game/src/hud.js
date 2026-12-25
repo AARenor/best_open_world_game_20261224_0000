@@ -1,223 +1,320 @@
-// Canvas HUD: objective, seed inventory, timer, minimap, route intelligence,
-// field kit, controls and the title/win/loss overlays.
-export function drawHud(ctx, state, world) {
-  const W = ctx.canvas.width;
-  const H = ctx.canvas.height;
-  drawTask(ctx, state, 16, 16);
-  drawMinimap(ctx, state, world, W - 316, 16);
-  drawRouteIntel(ctx, state, W - 316, 252);
-  drawFieldKit(ctx, state, 16, H - 142);
-  drawMessage(ctx, state, W, H);
-  drawOverlay(ctx, state, W, H);
-}
+// hud.js — the screen-space interface: objective strip, bars, minimap,
+// controls, messages and the title / win / loss panels.
+import { WORLD_W, WORLD_H, REGIONS } from './world.js';
+import { objectiveOf } from './render.js';
 
-export function formatTime(s) {
-  const m = Math.floor(s / 60);
-  const sec = Math.floor(s % 60);
-  return m + ':' + String(sec).padStart(2, '0');
-}
-
-function panel(ctx, x, y, w, h, accent) {
+function rr(ctx, x, y, w, h, r) {
   ctx.beginPath();
-  ctx.roundRect(x, y, w, h, 12);
-  ctx.fillStyle = 'rgba(5,20,28,0.88)';
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+function panel(ctx, x, y, w, h) {
+  rr(ctx, x, y, w, h, 10);
+  ctx.fillStyle = 'rgba(8,14,26,0.82)';
   ctx.fill();
-  ctx.strokeStyle = accent || 'rgba(142,214,176,0.38)';
+  ctx.strokeStyle = 'rgba(140,170,210,0.35)';
   ctx.lineWidth = 1.5;
   ctx.stroke();
 }
 
-function bar(ctx, x, y, w, h, frac, color) {
-  ctx.beginPath();
-  ctx.roundRect(x, y, w, h, h / 2);
-  ctx.fillStyle = 'rgba(255,255,255,0.12)';
-  ctx.fill();
-  ctx.beginPath();
-  ctx.roundRect(x, y, Math.max(h, w * Math.max(0, Math.min(1, frac))), h, h / 2);
-  ctx.fillStyle = color;
-  ctx.fill();
+function fmtTime(s) {
+  const v = Math.max(0, s);
+  const m = Math.floor(v / 60);
+  const ss = Math.floor(v % 60);
+  return m + ':' + String(ss).padStart(2, '0');
 }
 
-function txt(ctx, text, x, y, size, color, align, weight) {
-  ctx.font = (weight || 500) + ' ' + size + 'px system-ui, sans-serif';
-  ctx.textAlign = align || 'left';
-  ctx.fillStyle = color || '#e9f2df';
-  ctx.fillText(text, x, y);
-}
+export function drawHud(view) {
+  const { ctx, world, state, W, H } = view;
+  if (state.mode === 'title') {
+    drawTitle(ctx, view);
+    return;
+  }
+  if (state.mode === 'won' || state.mode === 'lost') {
+    drawEnd(ctx, view);
+    return;
+  }
 
-function drawTask(ctx, state, x, y) {
-  const w = 390;
-  const h = 170;
-  panel(ctx, x, y, w, h, 'rgba(231,199,109,0.55)');
-  txt(ctx, 'SKYROOT REACH', x + 18, y + 31, 24, '#ffe58e', 'left', 800);
-  txt(ctx, 'EXPEDITION 07  /  THE VERDANT CROSSING', x + 18, y + 50, 10, '#8ed6b0', 'left', 700);
-  txt(ctx, state.seeds < 3 ? 'Recover sky seeds ' + state.seeds + '/3 · reach Skyhook Beacon' : 'All seeds recovered · reach Skyhook Beacon!', x + 18, y + 76, 14, '#f4e8c8', 'left', 600);
+  // objective strip
+  const stripW = 620;
+  const sx = W / 2 - stripW / 2;
+  panel(ctx, sx, 14, stripW, 46);
+  ctx.textAlign = 'left';
+  ctx.font = '700 17px system-ui, sans-serif';
+  ctx.fillStyle = '#ffd98a';
+  ctx.fillText('NIGHTBLOOM PETALS', sx + 18, 44);
   for (let i = 0; i < 3; i++) {
-    ctx.save();
-    ctx.translate(x + 28 + i * 32, y + 101);
-    ctx.rotate(Math.PI / 4);
-    ctx.fillStyle = i < state.seeds ? '#ffe58e' : 'rgba(255,255,255,0.08)';
-    ctx.strokeStyle = i < state.seeds ? '#fff7cf' : 'rgba(255,229,142,0.45)';
-    ctx.lineWidth = 2;
-    ctx.fillRect(-8, -8, 16, 16);
-    ctx.strokeRect(-8, -8, 16, 16);
-    ctx.restore();
-  }
-  txt(ctx, formatTime(state.timeLeft), x + w - 18, y + 38, 31, state.timeLeft <= 20 ? '#ff8d7d' : '#f4e8c8', 'right', 800);
-  txt(ctx, 'HP', x + 18, y + 133, 11, '#a7c5b5', 'left', 700);
-  bar(ctx, x + 48, y + 123, 190, 10, state.player.hp / 100, '#ef8b72');
-  txt(ctx, 'STAMINA', x + 18, y + 155, 11, '#a7c5b5', 'left', 700);
-  bar(ctx, x + 83, y + 145, 155, 10, state.player.stamina / 100, '#e7c76d');
-  txt(ctx, state.player.mounted ? 'KITE GLIDER' : 'ON FOOT', x + w - 18, y + 155, 11, state.player.mounted ? '#ffe58e' : '#8ed6b0', 'right', 700);
-}
-
-function drawMinimap(ctx, state, world, x, y) {
-  const w = 300;
-  const h = 224;
-  panel(ctx, x, y, w, h);
-  txt(ctx, 'REACH CARTOGRAPHY', x + 16, y + 23, 13, '#ffe58e', 'left', 800);
-  txt(ctx, 'LIVE / seeded terrain', x + w - 16, y + 23, 10, '#8ed6b0', 'right', 600);
-  const mw = w - 28;
-  const mh = h - 48;
-  const s = Math.min(mw / world.w, mh / world.h);
-  const ox = x + 14 + (mw - world.w * s) / 2;
-  const oy = y + 36;
-  const px = (v) => ox + v * s;
-  const py = (v) => oy + v * s;
-  ctx.fillStyle = '#0b2530';
-  ctx.fillRect(ox, oy, world.w * s, world.h * s);
-  for (const r of world.regions) {
-    ctx.fillStyle = r.color;
     ctx.beginPath();
-    ctx.ellipse(px(r.x), py(r.y), r.rx * s, r.ry * s, 0, 0, Math.PI * 2);
+    ctx.arc(sx + 218 + i * 24, 38, 8, 0, Math.PI * 2);
+    ctx.fillStyle = i < state.petals ? '#ffb3d9' : 'rgba(255,179,217,0.22)';
     ctx.fill();
-  }
-  ctx.strokeStyle = '#55b6b1';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  world.river.forEach((p, i) => (i ? ctx.lineTo(px(p.x), py(p.y)) : ctx.moveTo(px(p.x), py(p.y))));
-  ctx.stroke();
-  for (const road of world.roads) {
-    ctx.strokeStyle = road.color;
-    ctx.lineWidth = road.id === 'connector' ? 1 : 2;
-    ctx.beginPath();
-    road.pts.forEach((p, i) => (i ? ctx.lineTo(px(p.x), py(p.y)) : ctx.moveTo(px(p.x), py(p.y))));
+    ctx.strokeStyle = 'rgba(255,179,217,0.7)';
+    ctx.lineWidth = 1.5;
     ctx.stroke();
   }
-  for (const l of world.landmarks) {
-    ctx.fillStyle = l.kind === 'beacon' ? '#8ef0c0' : '#f4e8c8';
-    ctx.beginPath();
-    ctx.arc(px(l.x), py(l.y), l.kind === 'beacon' ? 5 : 3.5, 0, Math.PI * 2);
-    ctx.fill();
-    txt(ctx, l.short, px(l.x) + 6, py(l.y) - 5, 9, '#f4e8c8', 'left', 600);
+  const obj = objectiveOf(world, state);
+  ctx.font = '600 15px system-ui, sans-serif';
+  ctx.fillStyle = '#c8d8e8';
+  const goal = state.petals >= 3 ? 'REACH THE DAWN GATE' : 'NEXT: ' + (obj ? obj.name.toUpperCase() : '');
+  ctx.fillText(goal, sx + 300, 44);
+  ctx.textAlign = 'right';
+  ctx.font = '700 20px system-ui, sans-serif';
+  ctx.fillStyle = state.timeLeft < 20 ? '#ff8a8a' : '#e8f0ff';
+  ctx.fillText(fmtTime(state.timeLeft), sx + stripW - 18, 45);
+  ctx.textAlign = 'left';
+
+  // title and region, top left
+  ctx.font = '800 22px system-ui, sans-serif';
+  ctx.fillStyle = '#e8f0ff';
+  ctx.fillText('LANTERNWAKE', 20, 36);
+  ctx.font = '600 14px system-ui, sans-serif';
+  ctx.fillStyle = '#9fb4c8';
+  ctx.fillText(world.regionAt(state.player.x, state.player.y).name, 20, 56);
+
+  // bars above the minimap
+  const mapW = 232;
+  const mapH = Math.round((mapW * WORLD_H) / WORLD_W);
+  const mx = 18;
+  const my = H - 18 - mapH;
+  drawBars(ctx, state, mx, my - 52, mapW);
+  drawMinimap(ctx, view, mx, my, mapW, mapH);
+
+  // controls, bottom right
+  const lines = [
+    'WASD / arrows — move',
+    'Click — set a waypoint',
+    'Shift — sprint (on foot)',
+    'E — mount / dismount moonhare',
+    'Enter — start / restart',
+  ];
+  const cw = 272;
+  const ch = 20 + lines.length * 21;
+  const cx0 = W - 18 - cw;
+  const cy0 = H - 18 - ch;
+  panel(ctx, cx0, cy0, cw, ch);
+  ctx.font = '500 14px system-ui, sans-serif';
+  lines.forEach((ln, i) => {
+    ctx.fillStyle = i === 0 ? '#e8f0ff' : '#9fb4c8';
+    ctx.fillText(ln, cx0 + 14, cy0 + 26 + i * 21);
+  });
+
+  // center message
+  if (state.message && state.messageLife > 0) {
+    ctx.textAlign = 'center';
+    ctx.font = '700 20px system-ui, sans-serif';
+    ctx.globalAlpha = Math.min(1, state.messageLife * 1.6);
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = 'rgba(6,10,20,0.9)';
+    ctx.strokeText(state.message, W / 2, H - 120);
+    ctx.fillStyle = '#ffe9b0';
+    ctx.fillText(state.message, W / 2, H - 120);
+    ctx.globalAlpha = 1;
+    ctx.textAlign = 'left';
   }
-  for (const seed of world.seeds) {
-    if (seed.taken) continue;
-    ctx.fillStyle = '#ffe58e';
-    ctx.save();
-    ctx.translate(px(seed.x), py(seed.y));
-    ctx.rotate(Math.PI / 4);
-    ctx.fillRect(-3, -3, 6, 6);
-    ctx.restore();
-  }
-  const r = state.rival;
-  ctx.fillStyle = '#ff8d7d';
-  ctx.beginPath();
-  ctx.arc(px(r.x), py(r.y), 4, 0, Math.PI * 2);
-  ctx.fill();
+}
+
+function drawBars(ctx, state, x, y, w) {
   const p = state.player;
+  ctx.font = '700 12px system-ui, sans-serif';
+  ctx.fillStyle = '#c8d8e8';
+  ctx.fillText('VIGOR', x, y + 11);
+  rr(ctx, x + 52, y, w - 52, 13, 6);
+  ctx.fillStyle = 'rgba(255,255,255,0.12)';
+  ctx.fill();
+  rr(ctx, x + 52, y, (w - 52) * Math.max(0, p.hp / p.maxHp), 13, 6);
+  ctx.fillStyle = '#e05a5a';
+  ctx.fill();
+  ctx.fillStyle = '#c8d8e8';
+  ctx.fillText('WIND', x, y + 32);
+  rr(ctx, x + 52, y + 21, w - 52, 10, 5);
+  ctx.fillStyle = 'rgba(255,255,255,0.12)';
+  ctx.fill();
+  rr(ctx, x + 52, y + 21, (w - 52) * Math.max(0, p.stamina / 100), 10, 5);
+  ctx.fillStyle = '#5ad0a0';
+  ctx.fill();
+}
+
+function drawMinimap(ctx, view, x, y, w, h) {
+  const { world, state } = view;
+  const s = w / WORLD_W;
+  panel(ctx, x, y, w, h);
   ctx.save();
-  ctx.translate(px(p.x), py(p.y));
-  ctx.rotate(p.aim);
+  rr(ctx, x, y, w, h, 10);
+  ctx.clip();
+  for (const reg of REGIONS) {
+    ctx.globalAlpha = 0.5;
+    ctx.fillStyle = reg.accent;
+    ctx.fillRect(x + reg.x * s, y + reg.y * s, reg.w * s, reg.h * s);
+  }
+  ctx.globalAlpha = 1;
+  ctx.strokeStyle = '#3a6a8a';
+  ctx.lineWidth = Math.max(2, world.riverHalf * 2 * s);
+  ctx.beginPath();
+  for (let wy = 0; wy <= WORLD_H; wy += 100) {
+    const px = x + world.riverX(wy) * s;
+    const py = y + wy * s;
+    if (wy === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(190,170,120,0.5)';
+  ctx.lineWidth = 1.5;
+  for (const road of world.roads) {
+    ctx.beginPath();
+    road.forEach(([rx, ry], i) => {
+      if (i) ctx.lineTo(x + rx * s, y + ry * s);
+      else ctx.moveTo(x + rx * s, y + ry * s);
+    });
+    ctx.stroke();
+  }
+  const obj = objectiveOf(world, state);
+  if (obj) {
+    ctx.strokeStyle = '#ffd98a';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([5, 4]);
+    ctx.beginPath();
+    ctx.moveTo(x + state.player.x * s, y + state.player.y * s);
+    ctx.lineTo(x + obj.x * s, y + obj.y * s);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  for (const l of world.landmarks) {
+    const lx = x + l.x * s;
+    const ly = y + l.y * s;
+    const done = state.collected.includes(l.id);
+    if (l.kind === 'goal') {
+      ctx.strokeStyle = '#ffd98a';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(lx, ly - 8);
+      ctx.lineTo(lx, ly + 8);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(lx - 8, ly);
+      ctx.lineTo(lx + 8, ly);
+      ctx.stroke();
+      ctx.fillStyle = '#ffd98a';
+      ctx.beginPath();
+      ctx.arc(lx, ly, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.fillStyle =
+        l.kind === 'petal' ? (done ? '#5a4a58' : '#ffb3d9')
+        : l.kind === 'start' ? '#a8e6a0'
+        : '#9fb4c8';
+      ctx.beginPath();
+      ctx.arc(lx, ly, l.kind === 'scenery' ? 3 : 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  if (!state.player.mounted) {
+    ctx.fillStyle = '#e8e4d8';
+    ctx.beginPath();
+    ctx.arc(x + world.mount.x * s, y + world.mount.y * s, 3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.save();
+  ctx.translate(x + state.rival.x * s, y + state.rival.y * s);
+  ctx.rotate(Math.PI / 4);
+  ctx.fillStyle = '#ff5a5a';
+  ctx.fillRect(-4, -4, 8, 8);
+  ctx.restore();
+  ctx.save();
+  ctx.translate(x + state.player.x * s, y + state.player.y * s);
+  ctx.rotate(state.player.facing);
   ctx.fillStyle = '#ffffff';
-  ctx.strokeStyle = '#071b26';
+  ctx.strokeStyle = '#0a1420';
   ctx.lineWidth = 1.5;
   ctx.beginPath();
-  ctx.moveTo(8, 0);
-  ctx.lineTo(-5, -5);
-  ctx.lineTo(-5, 5);
+  ctx.moveTo(7, 0);
+  ctx.lineTo(-5, 4.5);
+  ctx.lineTo(-5, -4.5);
   ctx.closePath();
   ctx.fill();
   ctx.stroke();
   ctx.restore();
-  ctx.strokeStyle = 'rgba(142,214,176,0.5)';
-  ctx.lineWidth = 1;
-  ctx.strokeRect(ox, oy, world.w * s, world.h * s);
+  ctx.restore();
+  ctx.strokeStyle = 'rgba(140,170,210,0.5)';
+  ctx.lineWidth = 1.5;
+  rr(ctx, x, y, w, h, 10);
+  ctx.stroke();
 }
 
-function drawRouteIntel(ctx, state, x, y) {
-  const w = 300;
-  const h = 168;
-  panel(ctx, x, y, w, h, 'rgba(239,139,114,0.45)');
-  txt(ctx, 'ROUTE INTELLIGENCE', x + 16, y + 23, 13, '#ffad75', 'left', 800);
-  const rows = [
-    { id: 'safe', key: '1', name: 'PILGRIM ROAD', note: 'sheltered · dew caches', color: '#e7c76d' },
-    { id: 'risky', key: '2', name: 'RIDGE CUT', note: 'fast · exposed to Vanta', color: '#ef8b72' },
+function drawTitle(ctx, view) {
+  const { state, W, H, t } = view;
+  const grad = ctx.createLinearGradient(0, 0, 0, H);
+  grad.addColorStop(0, 'rgba(4,8,18,0.55)');
+  grad.addColorStop(0.5, 'rgba(4,8,18,0.25)');
+  grad.addColorStop(1, 'rgba(4,8,18,0.75)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, W, H);
+  ctx.textAlign = 'center';
+  ctx.font = '800 74px system-ui, sans-serif';
+  ctx.lineWidth = 8;
+  ctx.strokeStyle = 'rgba(4,8,18,0.9)';
+  ctx.strokeText('LANTERNWAKE', W / 2, H * 0.34);
+  const tg = ctx.createLinearGradient(0, H * 0.24, 0, H * 0.36);
+  tg.addColorStop(0, '#fff3c4');
+  tg.addColorStop(1, '#ffb36a');
+  ctx.fillStyle = tg;
+  ctx.fillText('LANTERNWAKE', W / 2, H * 0.34);
+  ctx.font = '600 21px system-ui, sans-serif';
+  ctx.fillStyle = '#c8d8e8';
+  ctx.fillText('A night crossing of the vale — gather three nightbloom petals', W / 2, H * 0.34 + 44);
+  ctx.fillText('and carry them to the Dawn Gate before the Hollow Knight finds you.', W / 2, H * 0.34 + 72);
+  ctx.font = '700 24px system-ui, sans-serif';
+  ctx.globalAlpha = 0.55 + 0.45 * Math.abs(Math.sin(t * 2.2));
+  ctx.fillStyle = '#ffd98a';
+  ctx.fillText('Press Enter or click to begin', W / 2, H * 0.62);
+  ctx.globalAlpha = 1;
+  ctx.font = '500 16px system-ui, sans-serif';
+  ctx.fillStyle = '#9fb4c8';
+  const lines = [
+    'WASD / arrows to move · click to set a waypoint · Shift to sprint',
+    'E near the moonhare to ride it · three petals open the Dawn Gate',
+    'the Hollow Knight hops every 700 ms — watch the red ring and the damage numbers',
   ];
-  rows.forEach((r, i) => {
-    const yy = y + 43 + i * 38;
-    if (state.route === r.id) {
-      ctx.beginPath();
-      ctx.roundRect(x + 10, yy - 17, w - 20, 32, 6);
-      ctx.fillStyle = r.color + '22';
-      ctx.fill();
-    }
-    txt(ctx, r.key, x + 18, yy + 5, 12, r.color, 'left', 800);
-    txt(ctx, r.name, x + 38, yy + 5, 12, state.route === r.id ? r.color : '#a7c5b5', 'left', 700);
-    txt(ctx, r.note, x + 38, yy + 20, 10, '#a7c5b5', 'left', 500);
-  });
-  txt(ctx, 'VANTA NEXT TURN', x + 16, y + 133, 10, '#ff8d7d', 'left', 700);
-  bar(ctx, x + 137, y + 124, 145, 9, state.rival.dazed > 0 ? 0 : state.rival.tick / 0.7, '#ff8d7d');
-  txt(ctx, state.rival.dazed > 0 ? 'DISRUPTED' : '700 ms', x + 16, y + 153, 10, '#a7c5b5', 'left', 600);
-  txt(ctx, 'SPACE  strike', x + w - 16, y + 153, 10, '#a7c5b5', 'right', 600);
+  lines.forEach((ln, i) => ctx.fillText(ln, W / 2, H * 0.62 + 40 + i * 26));
+  ctx.font = '600 14px system-ui, sans-serif';
+  ctx.fillStyle = '#6f8296';
+  ctx.fillText('seed ' + state.seed + ' · an original offline open world', W / 2, H - 30);
+  ctx.textAlign = 'left';
 }
 
-function drawFieldKit(ctx, state, x, y) {
-  const w = 390;
-  const h = 126;
-  panel(ctx, x, y, w, h);
-  txt(ctx, 'FIELD KIT', x + 16, y + 23, 13, '#8ed6b0', 'left', 800);
-  txt(ctx, state.player.region, x + w - 16, y + 23, 10, '#e7c76d', 'right', 700);
-  txt(ctx, 'CACHES', x + 16, y + 49, 11, '#a7c5b5', 'left', 700);
-  txt(ctx, state.caches + ' / ' + state.worldCacheTotal, x + 76, y + 49, 15, '#ffe58e', 'left', 800);
-  txt(ctx, 'WASD  move', x + 16, y + 76, 12, '#f4e8c8', 'left', 600);
-  txt(ctx, 'CLICK  waypoint', x + 142, y + 76, 12, '#f4e8c8', 'left', 600);
-  txt(ctx, 'E  mount / dismount', x + 16, y + 99, 12, '#f4e8c8', 'left', 600);
-  txt(ctx, '1 / 2  choose road', x + 220, y + 99, 12, '#f4e8c8', 'left', 600);
-}
-
-function drawMessage(ctx, state, W, H) {
-  if (state.msgLife > 0 && state.msg) {
-    ctx.font = '700 15px system-ui, sans-serif';
-    const tw = ctx.measureText(state.msg).width;
-    panel(ctx, W / 2 - tw / 2 - 18, H - 106, tw + 36, 36, 'rgba(255,229,142,0.5)');
-    txt(ctx, state.msg, W / 2, H - 82, 15, '#ffe58e', 'center', 700);
-  }
-  if (state.mode === 'play') {
-    const hint = state.player.mounted ? 'WASD ride · click a destination · SPACE strike · E dismount' : 'WASD walk · click a destination · find the kite glider at camp';
-    txt(ctx, hint, W / 2, H - 30, 13, '#a7c5b5', 'center', 600);
-  }
-}
-
-function drawOverlay(ctx, state, W, H) {
-  if (state.mode === 'title') {
-    ctx.fillStyle = 'rgba(3,14,20,0.64)';
-    ctx.fillRect(0, 0, W, H);
-    panel(ctx, W / 2 - 330, H / 2 - 174, 660, 348, 'rgba(255,229,142,0.65)');
-    txt(ctx, 'SKYROOT REACH', W / 2, H / 2 - 92, 48, '#ffe58e', 'center', 800);
-    txt(ctx, 'AN OPEN WORLD EXPEDITION', W / 2, H / 2 - 58, 15, '#8ed6b0', 'center', 700);
-    txt(ctx, 'Cross Mosslight, the Amber Steppe and Frostglass Ridge.', W / 2, H / 2 - 12, 17, '#f4e8c8', 'center', 500);
-    txt(ctx, 'Recover three sky seeds. Choose a road. Reach the Skyhook Beacon.', W / 2, H / 2 + 16, 17, '#f4e8c8', 'center', 500);
-    txt(ctx, 'WASD + mouse  ·  E glider  ·  SPACE strike  ·  1 / 2 route', W / 2, H / 2 + 62, 14, '#a7c5b5', 'center', 600);
-    txt(ctx, 'PRESS ENTER TO BEGIN', W / 2, H / 2 + 116, 20, '#ffe58e', 'center', 800);
-  } else if (state.mode === 'won' || state.mode === 'lost') {
-    ctx.fillStyle = 'rgba(3,14,20,0.58)';
-    ctx.fillRect(0, 0, W, H);
-    panel(ctx, W / 2 - 285, H / 2 - 132, 570, 264, state.mode === 'won' ? 'rgba(142,240,192,0.7)' : 'rgba(255,141,125,0.7)');
-    txt(ctx, state.mode === 'won' ? 'REACH COMPLETE' : 'EXPEDITION LOST', W / 2, H / 2 - 66, 36, state.mode === 'won' ? '#8ef0c0' : '#ff8d7d', 'center', 800);
-    txt(ctx, state.mode === 'won' ? 'The Skyhook answers. The reach is yours.' : state.reason, W / 2, H / 2 - 24, 16, '#f4e8c8', 'center', 500);
-    txt(ctx, 'SEEDS  ' + state.seeds + '/3     CACHES  ' + state.caches + '     TIME  ' + formatTime(state.timeLeft), W / 2, H / 2 + 22, 15, '#e7c76d', 'center', 700);
-    txt(ctx, state.mode === 'won' ? 'WIN LEFT  ' + formatTime(state.winLeft) : 'THE REACH REMEMBERS YOUR ROUTE', W / 2, H / 2 + 52, 13, '#a7c5b5', 'center', 600);
-    txt(ctx, 'ENTER — NEW EXPEDITION', W / 2, H / 2 + 100, 17, '#ffe58e', 'center', 800);
-  }
+function drawEnd(ctx, view) {
+  const { state, W, H, t } = view;
+  const won = state.mode === 'won';
+  ctx.fillStyle = won ? 'rgba(20,12,8,0.45)' : 'rgba(6,4,12,0.6)';
+  ctx.fillRect(0, 0, W, H);
+  const pw = 560;
+  const ph = 320;
+  const px = W / 2 - pw / 2;
+  const py = H / 2 - ph / 2;
+  panel(ctx, px, py, pw, ph);
+  ctx.textAlign = 'center';
+  ctx.font = '800 44px system-ui, sans-serif';
+  ctx.fillStyle = won ? '#ffd98a' : '#ff8a8a';
+  ctx.fillText(won ? 'DAWN BREAKS' : 'THE NIGHT TAKES YOU', W / 2, py + 72);
+  ctx.font = '600 18px system-ui, sans-serif';
+  ctx.fillStyle = '#c8d8e8';
+  const rows = won
+    ? [
+        'Three nightbloom petals delivered to the Dawn Gate.',
+        'Time remaining  ' + fmtTime(state.timeLeft),
+        'Damage taken from the Hollow Knight  ' + state.damageTaken,
+        state.player.mounted ? 'You rode the moonhare home.' : 'You made the crossing on foot.',
+      ]
+    : [state.reason, 'Petals gathered  ' + state.petals + ' / 3', 'Damage taken  ' + state.damageTaken];
+  rows.forEach((r, i) => ctx.fillText(r, W / 2, py + 122 + i * 32));
+  ctx.font = '700 20px system-ui, sans-serif';
+  ctx.globalAlpha = 0.6 + 0.4 * Math.abs(Math.sin(t * 2.2));
+  ctx.fillStyle = '#ffd98a';
+  ctx.fillText('Press Enter to run the vale again', W / 2, py + ph - 34);
+  ctx.globalAlpha = 1;
+  ctx.textAlign = 'left';
 }
