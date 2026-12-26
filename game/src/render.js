@@ -1,6 +1,6 @@
 // render.js — original Canvas atlas art, world camera, HUD and minimap.
 import { WORLD_W, WORLD_H, REGIONS, ROADS, RIVERS, byId } from './world.js';
-import { BEACON_IDS, RIVAL_STEP } from './game.js';
+import { BEACON_IDS } from './game.js';
 const TAU = Math.PI * 2;
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 function text(ctx, value, x, y, size = 14, color = '#f7f2d0', weight = 600, align = 'left') {
@@ -119,7 +119,7 @@ function drawTitle(ctx, view) {
   const left = 34, top = 34, pw = Math.min(392, W * 0.33), ph = H - 68; panel(ctx, left, top, pw, ph, '#d7b76a', 0.97, 18);
   const x = left + 26, right = left + pw - 26;
   text(ctx, 'AN ORIGINAL OFFLINE OPEN WORLD', x, top + 32, 11, '#8bd7cb', 800);
-  text(ctx, 'TIMEBOUND', x, top + 88, 40, '#fff0b0', 900); text(ctx, 'ATLAS', x, top + 132, 40, '#fff0b0', 900);
+  text(ctx, 'TIDEBOUND', x, top + 88, 40, '#fff0b0', 900); text(ctx, 'ATLAS', x, top + 132, 40, '#fff0b0', 900);
   text(ctx, 'Three beacons. One living map. Your route.', x, top + 172, 15, '#d7e8d5', 600);
   const taskY = top + 210; panel(ctx, x, taskY, right - x, 116, '#8bd7cb', 0.55, 10); text(ctx, 'YOUR TASK · THE DAWN CIRCUIT', x + 16, taskY + 23, 11, '#8bd7cb', 800); text(ctx, 'Light 3 sky beacons', x + 16, taskY + 51, 19, '#fff0b0', 800); text(ctx, 'Return to the Dawn Gate', x + 16, taskY + 78, 15, '#f7f2d0', 600); text(ctx, 'before the tide turns.', x + 16, taskY + 99, 13, '#b8d7cb', 500);
   const statY = taskY + 142; const stats = [['03', 'BEACONS'], ['02', 'TRAVEL MODES'], ['120', 'SECONDS']]; stats.forEach(([n, label], i) => { const sx = x + i * ((right - x) / 3); text(ctx, n, sx, statY, 27, '#f2c36d', 900); text(ctx, label, sx, statY + 27, 10, '#b8d7cb', 700); });
@@ -138,7 +138,7 @@ function bar(ctx, x, y, w, label, value, color) { text(ctx, label, x, y, 11, '#b
 function drawHud(ctx, view) {
   const { W, H, state, world } = view; const p = state.player;
   ctx.fillStyle = 'rgba(5,25,36,0.94)'; ctx.fillRect(0, 0, W, 64); ctx.strokeStyle = '#d7b76a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(0, 64); ctx.lineTo(W, 64); ctx.stroke();
-  text(ctx, 'TIMEBOUND ATLAS', 24, 31, 21, '#fff0b0', 900); text(ctx, 'BEACONS ' + state.beacons.length + '/3  →  DAWN GATE', W / 2, 31, 16, '#8bd7cb', 800, 'center'); text(ctx, Math.floor(state.timeLeft / 60) + ':' + String(Math.ceil(state.timeLeft % 60)).padStart(2, '0'), W - 190, 31, 25, '#fff0b0', 900, 'right'); text(ctx, String(state.score).padStart(5, '0'), W - 24, 31, 20, '#f2c36d', 800, 'right');
+  text(ctx, 'TIDEBOUND ATLAS', 24, 31, 21, '#fff0b0', 900); text(ctx, 'BEACONS ' + state.beacons.length + '/3  →  DAWN GATE', W / 2, 31, 16, '#8bd7cb', 800, 'center'); text(ctx, Math.floor(state.timeLeft / 60) + ':' + String(Math.ceil(state.timeLeft % 60)).padStart(2, '0'), W - 190, 31, 25, '#fff0b0', 900, 'right'); text(ctx, String(state.score).padStart(5, '0'), W - 24, 31, 20, '#f2c36d', 800, 'right');
   const lx = 20, ly = 86, lw = 252, lh = 268; panel(ctx, lx, ly, lw, lh, '#8bd7cb', 0.92); text(ctx, 'DAWN CIRCUIT', lx + 16, ly + 24, 14, '#f2c36d', 800); text(ctx, 'Light all three, then reach the gate', lx + 16, ly + 45, 11, '#b8d7cb', 500);
   BEACON_IDS.forEach((id, i) => { const place = byId(world, id), done = state.beacons.includes(id), d = Math.round(Math.hypot(p.x - place.x, p.y - place.y)); const yy = ly + 78 + i *  thirty(); text(ctx, done ? '◆' : '◇', lx + 18, yy, 17, done ? '#ffe08a' : '#8bd7cb', 800); text(ctx, place.name, lx + 42, yy, 12, done ? '#ffe08a' : '#f7f2d0', 700); text(ctx, done ? 'LIT' : d + 'm', lx + lw - 16, yy, 11, done ? '#ffe08a' : '#b8d7cb', 700, 'right'); });
   text(ctx, 'ROUTE CHOICES', lx + 16, ly + 190, 11, '#8bd7cb', 800); text(ctx, '— Road: steady   ≈ Water: skiff fast', lx + 16, ly + 214, 11, '#f7f2d0', 500); text(ctx, '♣ Forest: slow   · hidden from rival', lx + 16, ly + 235, 11, '#f7f2d0', 500); text(ctx, 'DISCOVERIES  ' + state.discovered.length + ' / 7', lx + 16, ly + 256, 11, '#f2c36d', 700);
