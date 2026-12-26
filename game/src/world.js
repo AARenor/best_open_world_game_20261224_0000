@@ -1,78 +1,71 @@
-// world.js — seeded archipelago regions, routes, water and landmarks.
-export const WORLD_W = 2600;
-export const WORLD_H = 1700;
+// world.js — seeded archipelago terrain, routes, landmarks and discoverable places.
+export const WORLD_W = 2400;
+export const WORLD_H = 1500;
 export const REGIONS = [
-  { name: 'VERDANT REACH', x: 0, w: 650, ground: '#245b4c', edge: '#5b9b70', kind: 'forest' },
-  { name: 'AMBER EXPANSE', x: 650, w: 650, ground: '#a86f3f', edge: '#e0b56d', kind: 'steppe' },
-  { name: 'TIDAL GLASS', x: 1300, w: 650, ground: '#27667a', edge: '#76c6c4', kind: 'water' },
-  { name: 'CROWN PEAKS', x: 1950, w: 650, ground: '#53566f', edge: '#a7a4c7', kind: 'peaks' },
+  { name: 'MOSSWIND', subtitle: 'fern forests', x: 0, y: 750, w: 1200, h: 750, ground: '#214f46', edge: '#5b9b70', kind: 'forest' },
+  { name: 'SUNSPILL', subtitle: 'amber grasslands', x: 1200, y: 750, w: 1200, h: 750, ground: '#8b5d3c', edge: '#e0b56d', kind: 'steppe' },
+  { name: 'FROSTLIGHT', subtitle: 'snowy highlands', x: 0, y: 0, w: 1200, h: 750, ground: '#3e5c70', edge: '#a7d4d4', kind: 'peaks' },
+  { name: 'STORMGARDEN', subtitle: 'electric meadows', x: 1200, y: 0, w: 1200, h: 750, ground: '#394b68', edge: '#9c8fd0', kind: 'storm' },
 ];
 export const LANDMARKS = [
-  { id: 'haven', name: 'Wayfarer Haven', x: 1300, y: 900, type: 'haven' },
-  { id: 'west', name: 'Westwind Beacon', x: 350, y: 350, type: 'beacon' },
-  { id: 'east', name: 'Ember Beacon', x: 2250, y: 350, type: 'beacon' },
-  { id: 'south', name: 'Tide Beacon', x: 2250, y: 1350, type: 'beacon' },
-  { id: 'gate', name: 'Dawn Gate', x: 350, y: 1350, type: 'gate' },
-  { id: 'workshop', name: 'Skiff Workshop', x: 1300, y: 300, type: 'workshop' },
-  { id: 'spring', name: 'Raincatcher Spring', x: 700, y: 1400, type: 'spring' },
-  { id: 'lookout', name: 'Cloudlook Tower', x: 1800, y: 900, type: 'lookout' },
-  { id: 'village', name: 'Reedmarket', x: 700, y: 500, type: 'village' },
-  { id: 'ruins', name: 'Starfall Ruins', x: 1800, y: 1400, type: 'ruins' },
+  { id: 'haven', name: 'Haven of Reeds', x: 280, y: 1220, kind: 'haven', color: '#ffd166' },
+  { id: 'west', name: 'Westwind Beacon', x: 420, y: 330, kind: 'beacon', color: '#8de4d0' },
+  { id: 'east', name: 'Sunspill Beacon', x: 1980, y: 330, kind: 'beacon', color: '#ffd166' },
+  { id: 'south', name: 'Tideglass Beacon', x: 1950, y: 1220, kind: 'beacon', color: '#ef9fc4' },
+  { id: 'aerie', name: 'The High Aerie', x: 1200, y: 760, kind: 'gate', color: '#fff0b0' },
+  { id: 'observatory', name: 'Old Observatory', x: 820, y: 480, kind: 'ruin', color: '#c4b5fd' },
+  { id: 'grove', name: 'Whisper Grove', x: 750, y: 1160, kind: 'grove', color: '#a7f3d0' },
+  { id: 'skiff', name: 'Kestrel skiff', x: 365, y: 1170, kind: 'skiff', color: '#f6c85f' },
 ];
 export const ROADS = [
-  ['haven', 'west'], ['haven', 'east'], ['haven', 'south'], ['haven', 'gate'],
-  ['haven', 'workshop'], ['haven', 'lookout'], ['west', 'village'], ['village', 'workshop'],
-  ['workshop', 'east'], ['lookout', 'east'], ['lookout', 'south'], ['south', 'ruins'],
-  ['ruins', 'gate'], ['spring', 'gate'], ['haven', 'spring'], ['west', 'gate'],
+  [{ x: 280, y: 1220 }, { x: 520, y: 1050 }, { x: 700, y: 800 }, { x: 420, y: 330 }],
+  [{ x: 280, y: 1220 }, { x: 780, y: 1320 }, { x: 1200, y: 760 }, { x: 1600, y: 480 }, { x: 1980, y: 330 }],
+  [{ x: 1200, y: 760 }, { x: 1500, y: 980 }, { x: 1950, y: 1220 }],
+  [{ x: 420, y: 330 }, { x: 820, y: 480 }, { x: 1200, y: 760 }],
 ];
 export const RIVERS = [
-  [{ x: 1180, y: 0 }, { x: 1240, y: 300 }, { x: 1160, y: 620 }, { x: 1320, y: 900 }, { x: 1210, y: 1220 }, { x: 1300, y: 1700 }],
-  [{ x: 1900, y: 0 }, { x: 1820, y: 360 }, { x: 1940, y: 700 }, { x: 1800, y: 900 }, { x: 1900, y: 1250 }, { x: 1820, y: 1700 }],
+  [{ x: 1040, y: 0 }, { x: 980, y: 300 }, { x: 1120, y: 570 }, { x: 1040, y: 850 }, { x: 1160, y: 1120 }, { x: 1100, y: 1500 }],
+  [{ x: 0, y: 690 }, { x: 360, y: 650 }, { x: 720, y: 730 }, { x: 1040, y: 850 }, { x: 1500, y: 700 }, { x: 1900, y: 760 }, { x: 2400, y: 680 }],
 ];
-export const byId = (world, id) => world.landmarks.find((place) => place.id === id);
-export const regionAt = (x) => REGIONS[Math.max(0, Math.min(3, Math.floor(x / 650)))];
-export function distanceToSegment(px, py, ax, ay, bx, by) {
-  const dx = bx - ax, dy = by - ay;
-  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy || 1)));
-  return Math.hypot(px - ax - t * dx, py - ay - t * dy);
+const TAU = Math.PI * 2;
+export const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+export const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+export function byId(world, id) { return world.landmarks.find((place) => place.id === id); }
+export function regionAt(world, x, y) {
+  return REGIONS.find((r) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h) || REGIONS[0];
 }
-function nearRoutes(world, x, y, routes, radius) {
-  return routes.some(([a, b]) => {
-    const p = byId(world, a), q = byId(world, b);
-    return distanceToSegment(x, y, p.x, p.y, q.x, q.y) < radius;
-  });
+function segmentDistance(p, a, b) {
+  const dx = b.x - a.x, dy = b.y - a.y;
+  const length = dx * dx + dy * dy || 1;
+  const t = clamp(((p.x - a.x) * dx + (p.y - a.y) * dy) / length, 0, 1);
+  return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
 }
-function nearRiver(x, y, radius) {
-  return RIVERS.some((line) => line.slice(1).some((q, i) => {
-    const p = line[i]; return distanceToSegment(x, y, p.x, p.y, q.x, q.y) < radius;
-  }));
+function nearPath(p, path, width) {
+  return path.some((point, i) => i && segmentDistance(p, path[i - 1], point) < width);
 }
 export function surfaceAt(world, x, y) {
-  if (nearRiver(x, y, 54)) return 'water';
-  if (nearRoutes(world, x, y, ROADS, 38)) return 'road';
-  return regionAt(x).kind === 'forest' ? 'forest' : 'open';
+  const p = { x, y };
+  if (RIVERS.some((river) => nearPath(p, river, 48))) return 'water';
+  if (ROADS.some((road) => nearPath(p, road,  thirtyTwo()))) return 'road';
+  return regionAt(world, x, y).kind;
 }
+function thirtyTwo() { return 32; }
 function randomSource(seed) {
-  let a = seed >>> 0;
-  return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  let n = seed >>> 0;
+  return () => { n += 0x6D2B79F5; let t = n; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
 export function makeWorld(seed = 7) {
-  const rng = randomSource(seed);
-  const world = { seed, landmarks: LANDMARKS.map((p) => ({ ...p })), trees: [], rocks: [], tufts: [], clouds: [], npcs: [] };
-  for (let i = 0; i < 460; i++) {
-    const x = rng() * WORLD_W, y = rng() * WORLD_H;
-    if (world.landmarks.some((p) => Math.hypot(x - p.x, y - p.y) < 100)) continue;
-    const item = { x, y, r: 9 + rng() * 17, tone: rng() };
-    if (regionAt(x).kind === 'forest' || rng() > 0.76) world.trees.push(item);
-    else if (rng() > 0.52) world.rocks.push(item);
-    else world.tufts.push(item);
+  const rng = randomSource(Number.isFinite(Number(seed)) ? Number(seed) : 7);
+  const world = { seed: Number(seed), landmarks: LANDMARKS.map((p) => ({ ...p })), trees: [], rocks: [], tufts: [], supplies: [], clouds: [], stars: [] };
+  for (let i = 0; i < 190; i++) {
+    const item = { x: 35 + rng() * (WORLD_W - 70), y: 35 + rng() * (WORLD_H - 70), r: 8 + rng() * 15, hue: rng() };
+    if (LANDMARKS.some((p) => distance(item, p) < 95)) continue;
+    const region = regionAt(world, item.x, item.y);
+    if (region.kind === 'peaks' || region.kind === 'storm') world.rocks.push(item);
+    else if (rng() > 0.25) world.trees.push(item); else world.tufts.push(item);
   }
-  for (let i = 0; i < 14; i++) world.clouds.push({ x: rng() * WORLD_W, y: rng() * WORLD_H, r: 45 + rng() * 85, speed: 3 + rng() * 7 });
-  world.npcs = [
-    { name: 'Mara · tide reader', x: 1230, y: 950, color: '#ffe29a' },
-    { name: 'Tern · skiff keeper', x: 1360, y: 260, color: '#ffcc80' },
-    { name: 'Orin · cloud watcher', x: 1740, y: 850, color: '#b9efff' },
-    { name: 'Sable · gate warden', x: 420, y: 1280, color: '#d9dcff' },
-  ];
+  for (let i = 0; i < 14; i++) world.supplies.push({ id: 'supply-' + i, x: 130 + rng() * (WORLD_W - 260), y: 130 + rng() * (WORLD_H - 260), kind: i % 3 === 0 ? 'heart' : 'energy' });
+  for (let i = 0; i < 18; i++) world.clouds.push({ x: rng() * WORLD_W, y: rng() * WORLD_H, r: 45 + rng() * 95, speed: 3 + rng() * 8, alpha: 0.05 + rng() * 0.09 });
+  for (let i = 0; i < 85; i++) world.stars.push({ x: rng() * WORLD_W, y: rng() * WORLD_H, r: 0.7 + rng() * 1.8, phase: rng() * TAU });
   return world;
 }

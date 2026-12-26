@@ -1,4 +1,4 @@
-// main.ts — deterministic Node 22 publisher for the static Tidebound Atlas entry.
+// main.ts — deterministic Node 22 publisher for the static Vellum Winds entry.
 import { cpSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
