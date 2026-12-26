@@ -22,16 +22,14 @@ function tone(kind) {
   try {
     audio ||= new (window.AudioContext || window.webkitAudioContext)();
     const oscillator = audio.createOscillator(), gain = audio.createGain(), now = audio.currentTime;
-    const freq = { start: 220, collect: 660, discover: 520, hit: 90, dash: 380, mount: 300, win: 780 }[kind] || 240;
-    oscillator.frequency.setValueAtTime(freq, now); oscillator.frequency.exponentialRampToValueAtTime(kind === 'hit' ? 55 : freq * 1.5, now + 0.18);
-    gain.gain.setValueAtTime(0.0001, now); gain.gain.exponentialRampToValueAtTime(0.12, now + 0.015); gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
-    oscillator.connect(gain); gain.connect(audio.destination); oscillator.start(now); oscillator.stop(now + 0.23);
-  } catch { /* Audio is optional when a browser blocks it. */ }
+    oscillator.type = kind === 'hit' ? 'sawtooth' : 'sine'; oscillator.frequency.setValueAtTime(kind === 'win' ? 660 : kind === 'collect' ? 520 : 280, now); gain.gain.setValueAtTime(0.035, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16); oscillator.connect(gain); gain.connect(audio.destination); oscillator.start(now); oscillator.stop(now + 0.17);
+  } catch { audio = null; }
 }
 function begin() { game.startRun(); lastSound = ''; tone('start'); }
 addEventListener('keydown', (event) => {
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(event.code)) event.preventDefault();
   if (event.code === 'Enter' && ['title', 'won', 'lost'].includes(game.state.mode)) { begin(); return; }
+  if (event.repeat) return;
   if (event.code === 'KeyE') game.interact();
   if (event.code === 'Space') game.dash();
   if (event.code === 'KeyM') { muted = !muted; game.say(muted ? 'Sound muted.' : 'Sound on.'); return; }
@@ -44,14 +42,14 @@ canvas.addEventListener('pointerdown', (event) => {
   game.setWaypoint((event.clientX - rect.left) + camera.x, (event.clientY - rect.top) + camera.y); tone('mount');
 });
 canvas.addEventListener('contextmenu', (event) => { event.preventDefault(); game.state.waypoint = null; });
-window.stormpost = { game, world };
+window.tidebound = { game, world };
 function frame(now) {
   const dt = Math.min(0.05, Math.max(0, (now - last) / 1000)); last = now;
   if (!shot) game.update(dt);
   const t = shot ? { start: 3, play: 12, end: 5 }[shot] : game.state.elapsed;
-  const view = { ctx, canvas, world, game, state: game.state, t, W: canvas.width, H: canvas.height };
+  const view = { ctx, canvas, world, game, state: game.state, t, W: canvas.width, H: canvas.height, camera };
   camera = draw(view); tone(game.state.sound);
-  status.textContent = game.state.mode + ' · stormglass ' + game.state.parcels.length + '/3 · score ' + game.state.score;
+  status.textContent = game.state.mode + ' · beacons ' + game.state.beacons.length + '/3 · score ' + game.state.score;
   painted += 1; if (shot && painted >= 2) window.__shotReady = true;
   requestAnimationFrame(frame);
 }

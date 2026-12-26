@@ -1,43 +1,55 @@
-// world.js — seeded regions, roads, wind lanes, landmarks and ambient life.
-export const WORLD_W = 2400;
-export const WORLD_H = 1600;
+// world.js — seeded archipelago regions, routes, water and landmarks.
+export const WORLD_W = 2600;
+export const WORLD_H = 1700;
 export const REGIONS = [
-  { name: 'MOSSFALL', x: 0, w: 800, ground: '#376f59', edge: '#70a86f', kind: 'forest' },
-  { name: 'AMBER STEPPE', x: 800, w: 800, ground: '#b77a45', edge: '#e5b86b', kind: 'steppe' },
-  { name: 'FROSTGLASS', x: 1600, w: 800, ground: '#527f91', edge: '#a7d7d2', kind: 'frost' },
+  { name: 'VERDANT REACH', x: 0, w: 650, ground: '#245b4c', edge: '#5b9b70', kind: 'forest' },
+  { name: 'AMBER EXPANSE', x: 650, w: 650, ground: '#a86f3f', edge: '#e0b56d', kind: 'steppe' },
+  { name: 'TIDAL GLASS', x: 1300, w: 650, ground: '#27667a', edge: '#76c6c4', kind: 'water' },
+  { name: 'CROWN PEAKS', x: 1950, w: 650, ground: '#53566f', edge: '#a7a4c7', kind: 'peaks' },
 ];
 export const LANDMARKS = [
-  { id: 'camp', name: 'Wayfarer Camp', x: 1200, y: 850, type: 'camp' },
-  { id: 'moss', name: 'Mossfall Relay', x: 390, y: 350, type: 'parcel' },
-  { id: 'dune', name: 'Amber Relay', x: 2010, y: 350, type: 'parcel' },
-  { id: 'frost', name: 'Frostglass Relay', x: 2010, y: 1260, type: 'parcel' },
-  { id: 'aerie', name: 'The Aerie', x: 390, y: 1260, type: 'gate' },
-  { id: 'workshop', name: 'Kite Workshop', x: 1200, y: 300, type: 'workshop' },
-  { id: 'spring', name: 'Mirror Spring', x: 760, y: 1320, type: 'spring' },
-  { id: 'lookout', name: 'Cloud Lookout', x: 1640, y: 850, type: 'lookout' },
+  { id: 'haven', name: 'Wayfarer Haven', x: 1300, y: 900, type: 'haven' },
+  { id: 'west', name: 'Westwind Beacon', x: 350, y: 350, type: 'beacon' },
+  { id: 'east', name: 'Ember Beacon', x: 2250, y: 350, type: 'beacon' },
+  { id: 'south', name: 'Tide Beacon', x: 2250, y: 1350, type: 'beacon' },
+  { id: 'gate', name: 'Dawn Gate', x: 350, y: 1350, type: 'gate' },
+  { id: 'workshop', name: 'Skiff Workshop', x: 1300, y: 300, type: 'workshop' },
+  { id: 'spring', name: 'Raincatcher Spring', x: 700, y: 1400, type: 'spring' },
+  { id: 'lookout', name: 'Cloudlook Tower', x: 1800, y: 900, type: 'lookout' },
+  { id: 'village', name: 'Reedmarket', x: 700, y: 500, type: 'village' },
+  { id: 'ruins', name: 'Starfall Ruins', x: 1800, y: 1400, type: 'ruins' },
 ];
 export const ROADS = [
-  ['camp', 'moss'], ['camp', 'dune'], ['camp', 'frost'], ['camp', 'aerie'],
-  ['camp', 'workshop'], ['camp', 'lookout'], ['moss', 'aerie'], ['dune', 'frost'],
-  ['aerie', 'spring'], ['spring', 'frost'], ['workshop', 'dune'], ['lookout', 'frost'],
+  ['haven', 'west'], ['haven', 'east'], ['haven', 'south'], ['haven', 'gate'],
+  ['haven', 'workshop'], ['haven', 'lookout'], ['west', 'village'], ['village', 'workshop'],
+  ['workshop', 'east'], ['lookout', 'east'], ['lookout', 'south'], ['south', 'ruins'],
+  ['ruins', 'gate'], ['spring', 'gate'], ['haven', 'spring'], ['west', 'gate'],
 ];
-export const WIND_LANES = [['camp', 'dune'], ['camp', 'frost'], ['moss', 'aerie'], ['workshop', 'lookout']];
+export const RIVERS = [
+  [{ x: 1180, y: 0 }, { x: 1240, y: 300 }, { x: 1160, y: 620 }, { x: 1320, y: 900 }, { x: 1210, y: 1220 }, { x: 1300, y: 1700 }],
+  [{ x: 1900, y: 0 }, { x: 1820, y: 360 }, { x: 1940, y: 700 }, { x: 1800, y: 900 }, { x: 1900, y: 1250 }, { x: 1820, y: 1700 }],
+];
 export const byId = (world, id) => world.landmarks.find((place) => place.id === id);
-export const regionAt = (x) => REGIONS[Math.max(0, Math.min(2, Math.floor(x / 800)))];
+export const regionAt = (x) => REGIONS[Math.max(0, Math.min(3, Math.floor(x / 650)))];
 export function distanceToSegment(px, py, ax, ay, bx, by) {
   const dx = bx - ax, dy = by - ay;
   const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy || 1)));
   return Math.hypot(px - ax - t * dx, py - ay - t * dy);
 }
-function nearRoute(world, x, y, routes, radius) {
+function nearRoutes(world, x, y, routes, radius) {
   return routes.some(([a, b]) => {
     const p = byId(world, a), q = byId(world, b);
     return distanceToSegment(x, y, p.x, p.y, q.x, q.y) < radius;
   });
 }
+function nearRiver(x, y, radius) {
+  return RIVERS.some((line) => line.slice(1).some((q, i) => {
+    const p = line[i]; return distanceToSegment(x, y, p.x, p.y, q.x, q.y) < radius;
+  }));
+}
 export function surfaceAt(world, x, y) {
-  if (nearRoute(world, x, y, WIND_LANES, 42)) return 'wind';
-  if (nearRoute(world, x, y, ROADS, 34)) return 'road';
+  if (nearRiver(x, y, 54)) return 'water';
+  if (nearRoutes(world, x, y, ROADS, 38)) return 'road';
   return regionAt(x).kind === 'forest' ? 'forest' : 'open';
 }
 function randomSource(seed) {
@@ -47,20 +59,20 @@ function randomSource(seed) {
 export function makeWorld(seed = 7) {
   const rng = randomSource(seed);
   const world = { seed, landmarks: LANDMARKS.map((p) => ({ ...p })), trees: [], rocks: [], tufts: [], clouds: [], npcs: [] };
-  for (let i = 0; i < 520; i++) {
+  for (let i = 0; i < 460; i++) {
     const x = rng() * WORLD_W, y = rng() * WORLD_H;
-    if (world.landmarks.some((p) => Math.hypot(x - p.x, y - p.y) < 105)) continue;
-    const item = { x, y, r: 10 + rng() * 18, tone: rng() };
-    if (regionAt(x).kind === 'forest' || rng() > 0.72) world.trees.push(item);
-    else if (rng() > 0.55) world.rocks.push(item);
+    if (world.landmarks.some((p) => Math.hypot(x - p.x, y - p.y) < 100)) continue;
+    const item = { x, y, r: 9 + rng() * 17, tone: rng() };
+    if (regionAt(x).kind === 'forest' || rng() > 0.76) world.trees.push(item);
+    else if (rng() > 0.52) world.rocks.push(item);
     else world.tufts.push(item);
   }
-  for (let i = 0; i < 16; i++) world.clouds.push({ x: rng() * WORLD_W, y: rng() * WORLD_H, r: 50 + rng() * 90, speed: 4 + rng() * 8 });
+  for (let i = 0; i < 14; i++) world.clouds.push({ x: rng() * WORLD_W, y: rng() * WORLD_H, r: 45 + rng() * 85, speed: 3 + rng() * 7 });
   world.npcs = [
-    { name: 'Ila · routekeeper', x: 1120, y: 900, color: '#ffe08a' },
-    { name: 'Bram · kite mechanic', x: 1260, y: 260, color: '#ffcf70' },
-    { name: 'Sora · storm reader', x: 1680, y: 900, color: '#b8f4ff' },
-    { name: 'Nox · frost warden', x: 1930, y: 1190, color: '#d7e8ff' },
+    { name: 'Mara · tide reader', x: 1230, y: 950, color: '#ffe29a' },
+    { name: 'Tern · skiff keeper', x: 1360, y: 260, color: '#ffcc80' },
+    { name: 'Orin · cloud watcher', x: 1740, y: 850, color: '#b9efff' },
+    { name: 'Sable · gate warden', x: 420, y: 1280, color: '#d9dcff' },
   ];
   return world;
 }
